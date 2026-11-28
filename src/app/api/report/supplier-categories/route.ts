@@ -61,7 +61,7 @@ export async function GET(req: Request) {
   const by = new Map<string, { n: number; av: number; have: number; prices: number[]; cur: string }>();
   for (const i of items) {
     const k = i.category || "—";
-    const e = by.get(k) ?? { n: 0, av: 0, have: 0, prices: [], cur: i.currency };
+    const e = by.get(k) ?? { n: 0, av: 0, have: 0, prices: [] as number[], cur: i.currency };
     e.n++;
     if (i.available) e.av++;
     if (linked.has(i.code)) e.have++;
