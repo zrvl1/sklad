@@ -27,6 +27,14 @@ export default async function MerchantFeedPage({ searchParams }: { searchParams:
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>Посилання на фід</h2>
         {url ? <input readOnly style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }} value={url} /> : <p className="muted">Ще не створено.</p>}
+        {url && (
+          <>
+            <div className="small" style={{ marginTop: 8 }}>
+              Для Merchant сайту Prom (cranemoto.com) — те саме, але з ID товарів Prom:
+            </div>
+            <input readOnly style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }} value={`${url}&for=prom`} />
+          </>
+        )}
         <form action={newFeedKey} style={{ marginTop: 8 }}>
           <button className={`btn sm${url ? "" : " primary"}`}>{url ? "Створити нове (старе перестане працювати)" : "Створити посилання"}</button>
         </form>
