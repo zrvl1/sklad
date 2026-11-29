@@ -57,7 +57,12 @@ export async function saveReceipt(id: number, input: ReceiptInput) {
       return k?.baseProductId ? { ...l, productId: k.baseProductId, qty: l.qty * q, cost: l.cost / q } : l;
     });
   const currency = (input.currency || "UAH").toUpperCase();
-  const ownRate = Number(String(input.rate ?? "").replace(",", "."));
+  let ownRate = Number(String(input.rate ?? "").replace(",", "."));
+  // свій курс не вписано — беремо курс постачальника (якщо він рахує за своїм курсом)
+  if (currency !== "UAH" && !(ownRate > 0) && input.supplierId) {
+    const sup = await db.supplier.findUnique({ where: { id: input.supplierId }, select: { ownRate: true, currency: true } });
+    if (sup?.ownRate && sup.currency === currency) ownRate = sup.ownRate;
+  }
   const rateFixed = currency !== "UAH" && ownRate > 0;
   const rate = currency === "UAH" ? 1 : rateFixed ? ownRate : (await getRates())[currency];
   if (!rate) return { ok: false as const, error: `Немає курсу для ${currency}. Введіть його в «Постачальники → Курс на сьогодні».` };
@@ -123,6 +128,7 @@ export async function postReceipt(id: number) {
   // Свіжий курс із SalesDrive на момент проведення
   let rate = 1;
   if (r.currency !== "UAH" && r.rateFixed) rate = r.rate; // свій курс (за ним уже купили валюту)
+  else if (r.currency !== "UAH" && r.supplier?.ownRate && r.supplier.currency === r.currency) rate = r.supplier.ownRate; // курс постачальника
   else if (r.currency !== "UAH") {
     try {
       if (sdOn) await refreshRates();
@@ -280,4 +286,80 @@ export async function togglePaidEarlier(formData: FormData) {
   await logAction(user.id, "paid-earlier", "receipt", id, { value: !r.paidEarlier });
   revalidatePath(`/receipts/${id}`);
   revalidatePath("/reports/expenses");
+}
+
+/**
+ * Виправлення курсу проведеного приходу (напр. провели за курсом дня 45,8, а постачальник рахує 44,5).
+ * Залишки не змінюються. Собівартість товарів зсувається на різницю курсу: частка цього приходу в поточному залишку
+ * = к-сть у приході / max(к-сть у приході, поточний залишок). Нова собівартість іде в SalesDrive (на майбутні продажі;
+ * уже проведені продажі в SalesDrive зберігають стару собівартість).
+ */
+export async function fixReceiptRate(formData: FormData) {
+  const user = await requirePerm("receipts");
+  if (user.role !== "admin") redirect("/receipts?err=" + encodeURIComponent("Лише для адміністратора"));
+  const id = Number(formData.get("id"));
+  const newRate = Number(String(formData.get("rate") ?? "").replace(",", "."));
+  const back = (m: string, err = false) => redirect(`/receipts/${id}?${err ? "err" : "msg"}=${encodeURIComponent(m)}`);
+  const r = await db.receipt.findUnique({ where: { id }, include: { lines: true } });
+  if (!r) return back("Документ не знайдено", true);
+  if (r.status !== "posted") return back("Курс чернетки змінюється в самому документі", true);
+  if (r.currency === "UAH") return back("Прихід у гривні — курс не застосовується", true);
+  if (!(newRate > 0) || newRate > 1000) return back("Вкажіть курс, напр. 44.5", true);
+  const oldRate = r.rate;
+  if (Math.abs(newRate - oldRate) < 0.0001) return back("Курс той самий");
+
+  // на одиницю: Δ = закупівля у валюті × (новий − старий); доставка в гривні від курсу не залежить
+  const agg = new Map<number, { qty: number; valCur: number }>();
+  for (const l of r.lines) {
+    const a = agg.get(l.productId) ?? { qty: 0, valCur: 0 };
+    a.qty += l.qty;
+    a.valCur += l.qty * l.cost;
+    agg.set(l.productId, a);
+  }
+  const ids = [...agg.keys()];
+  const costMethod = ((await db.setting.findUnique({ where: { key: "costMethod" } }))?.value ?? "avg") as "avg" | "last";
+  const [products, stocks, later] = await Promise.all([
+    db.product.findMany({ where: { id: { in: ids } } }),
+    db.stockBalance.groupBy({ by: ["productId"], where: { productId: { in: ids } }, _sum: { qty: true } }),
+    // товари, які пізніше надходили іншими приходами
+    db.receiptLine.findMany({
+      where: { productId: { in: ids }, receipt: { status: "posted", id: { not: id }, postedAt: { gt: r.postedAt ?? r.date } } },
+      select: { productId: true },
+    }),
+  ]);
+  const stockNow = new Map<number, number>(stocks.map((x) => [x.productId, Math.max(0, Number(x._sum.qty ?? 0))]));
+  const hasLater = new Set(later.map((x) => x.productId));
+  const changed: typeof products = [];
+  for (const p of products) {
+    const a = agg.get(p.id)!;
+    if (p.cost <= 0 || a.qty <= 0) continue;
+    const deltaTotal = a.valCur * (newRate - oldRate); // на всю кількість приходу, грн
+    let cost: number;
+    if (costMethod === "last") {
+      if (hasLater.has(p.id)) continue; // собівартість уже взята з пізнішого приходу
+      cost = p.cost + deltaTotal / a.qty;
+    } else {
+      cost = p.cost + deltaTotal / Math.max(a.qty, stockNow.get(p.id) ?? 0);
+    }
+    cost = Math.max(0, Math.round(cost * 100) / 100);
+    if (Math.abs(cost - p.cost) >= 0.01) changed.push({ ...p, cost });
+  }
+
+  let warning = "";
+  const now = new Date();
+  if (changed.length && isSalesDriveConfigured()) {
+    try {
+      for (let i = 0; i < changed.length; i += 100) await sdUpdateProducts(changed.slice(i, i + 100).map((p) => productToSd(p, null, { withCost: true })));
+    } catch (e) {
+      return back(`SalesDrive не прийняв собівартість, нічого не змінено: ${e instanceof Error ? e.message : e}`, true);
+    }
+  } else if (changed.length) warning = " SalesDrive не налаштовано — змінено лише в нашій базі.";
+
+  await db.$transaction([
+    ...changed.map((p) => db.product.update({ where: { id: p.id }, data: { cost: p.cost, ...(isSalesDriveConfigured() ? { syncedAt: now } : {}) } })),
+    db.receipt.update({ where: { id }, data: { rate: newRate, rateFixed: true, total: Math.round(r.totalCurrency * newRate * 100) / 100 } }),
+  ]);
+  await logAction(user.id, "fix-rate", "receipt", id, { oldRate, newRate, products: changed.length });
+  revalidatePath(`/receipts/${id}`);
+  back(`Курс змінено ${oldRate} → ${newRate}. Собівартість оновлено для ${changed.length} товарів.${warning}`);
 }

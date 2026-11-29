@@ -62,6 +62,7 @@ export async function saveSupplierFeed(formData: FormData) {
     roundTo: Math.max(1, Math.min(100, Number(formData.get("roundTo")) || 10)),
     extraParams: String(formData.get("extraParams") ?? "").trim(),
     manualPriceCats: JSON.stringify(formData.getAll("manualCat").map(String).filter(Boolean)),
+    ownRate: Number(String(formData.get("ownRate") ?? "").replace(",", ".")) > 0 ? Number(String(formData.get("ownRate")).replace(",", ".")) : null,
     ledgerFrom: str(formData.get("ledgerFrom")) ? new Date(`${str(formData.get("ledgerFrom"))}T00:00:00+02:00`) : null,
   };
   await db.supplier.update({ where: { id }, data });

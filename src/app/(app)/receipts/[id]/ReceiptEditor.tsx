@@ -44,7 +44,7 @@ type Props = {
   receiptId: number;
   initial: Omit<ReceiptInput, "lines"> & { lines: Line[] };
   warehouses: { id: number; name: string }[];
-  suppliers: { id: number; name: string; currency?: string }[];
+  suppliers: { id: number; name: string; currency?: string; ownRate?: number | null }[];
   cells: { id: number; code: string; warehouseId: number }[];
   rates: Record<string, number>; // курси з SalesDrive: гривень за 1 одиницю
   showCurrency: boolean;
@@ -72,7 +72,9 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
   });
   const cur = header.currency;
   const ownRate = parseFloat(String(header.rate).replace(",", "."));
-  const rate = cur === "UAH" ? 1 : ownRate > 0 ? ownRate : rates[cur] ?? 0;
+  const sup = suppliers.find((s) => s.id === header.supplierId);
+  const supRate = sup?.ownRate && sup.currency === cur ? sup.ownRate : 0;
+  const rate = cur === "UAH" ? 1 : ownRate > 0 ? ownRate : supRate > 0 ? supRate : rates[cur] ?? 0;
   const [lines, setLines] = useState<Line[]>(initial.lines);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Found[]>([]);
@@ -277,13 +279,19 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
                 <input
                   value={header.rate}
                   onChange={(e) => (setHeader({ ...header, rate: e.target.value }), touch())}
-                  placeholder={rates[cur] ? String(rates[cur]) : "курс"}
+                  placeholder={supRate > 0 ? String(supRate) : rates[cur] ? String(rates[cur]) : "курс"}
                   inputMode="decimal"
                   style={{ width: 80 }}
                   title="Порожньо — курс дня. Впишіть свій, якщо валюту за цю накладну вже купили за іншим курсом"
                 />
                 <span className="small muted">
-                  {ownRate > 0 ? `свій курс (курс дня ${rates[cur] ?? "—"})` : rates[cur] ? "порожньо — курс дня" : "немає курсу — введіть у «Постачальники»"}
+                  {ownRate > 0
+                    ? `свій курс (курс дня ${rates[cur] ?? "—"})`
+                    : supRate > 0
+                      ? `курс постачальника (курс дня ${rates[cur] ?? "—"})`
+                      : rates[cur]
+                        ? "порожньо — курс дня"
+                        : "немає курсу — введіть у «Постачальники»"}
                 </span>
               </>
             )}

@@ -340,6 +340,15 @@ export default async function SupplierPage({ params, searchParams }: { params: P
               <option>UAH</option>
             </select>
           </label>
+          {s.currency !== "UAH" && (
+            <label>
+              Курс постачальника для закупівлі, грн за 1 {s.currency}
+              <input name="ownRate" defaultValue={s.ownRate ?? ""} placeholder={rate ? `порожньо — курс дня (${rate})` : "порожньо — курс дня"} inputMode="decimal" style={{ width: 200 }} />
+              <div className="small muted">
+                Якщо постачальник рахує за своїм курсом (напр. 44,5 при курсі дня 45,8) — впишіть його: нові приходи від цього постачальника рахуватимуть собівартість за ним.
+              </div>
+            </label>
+          )}
           <label>
             Округлення ціни продажу вгору до, грн
             <select name="roundTo" defaultValue={String(s.roundTo)}>

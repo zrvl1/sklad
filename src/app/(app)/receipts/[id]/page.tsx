@@ -9,14 +9,14 @@ import { getRates } from "@/lib/currency";
 import { allCategories } from "@/lib/categories";
 import { can, requireUser } from "@/lib/auth";
 import ReceiptEditor from "./ReceiptEditor";
-import { deleteReceipt, togglePaidEarlier } from "../actions";
+import { deleteReceipt, fixReceiptRate, togglePaidEarlier } from "../actions";
 import PrintReceiptLabels from "./PrintReceiptLabels";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ posted?: string; warn?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ posted?: string; warn?: string; msg?: string; err?: string }> };
 
 export default async function ReceiptPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { posted, warn } = await searchParams;
+  const { posted, warn, msg, err } = await searchParams;
   const r = await db.receipt.findUnique({
     where: { id: Number(id) },
     include: {
@@ -28,6 +28,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
     },
   });
   if (!r) notFound();
+  const isAdmin = (await requireUser()).role === "admin";
   // загальний залишок товарів приходу (по всіх складах)
   const totals = await db.stockBalance.groupBy({ by: ["productId"], where: { productId: { in: r.lines.map((l) => l.productId) } }, _sum: { qty: true } });
   const stockOf = new Map(totals.map((t) => [t.productId, t._sum.qty ?? 0]));
@@ -84,7 +85,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
             })),
           }}
           warehouses={warehouses.map((w) => ({ id: w.id, name: w.name }))}
-          suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, currency: s.currency }))}
+          suppliers={suppliers.map((s) => ({ id: s.id, name: s.name, currency: s.currency, ownRate: s.ownRate }))}
           cells={cells.map((c) => ({ id: c.id, code: c.code, warehouseId: c.warehouseId }))}
           rates={rates}
           showCurrency={showCurrency}
@@ -121,6 +122,15 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
         {r.currency !== "UAH" && (
           <div>
             Валюта: <b>{r.currency}</b> · курс {r.rate} грн
+            {isAdmin && (
+              <form action={fixReceiptRate} className="row" style={{ gap: 6, marginTop: 4 }}>
+                <input type="hidden" name="id" value={r.id} />
+                <input name="rate" placeholder="правильний курс" inputMode="decimal" style={{ width: 120 }} required />
+                <button className="btn sm" title="Перерахувати собівартість товарів цього приходу за іншим курсом (залишки не змінюються)">
+                  Змінити курс
+                </button>
+              </form>
+            )}
           </div>
         )}
         <div>
@@ -147,6 +157,8 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
       </div>
 
       {warn && <div className="msg warn">{warn}</div>}
+      {msg && <div className="msg ok">{msg}</div>}
+      {err && <div className="msg err">{err}</div>}
       <PrintReceiptLabels receiptId={r.id} highlight={posted === "1"} />
 
       <div className="tablewrap">
