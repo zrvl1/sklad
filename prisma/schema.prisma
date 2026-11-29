@@ -554,6 +554,7 @@ model VehicleModel {
   note      String?
   createdAt DateTime      @default(now())
   parts     VehiclePart[]
+  photos    FitmentPhoto[]
 
   @@index([brand, model])
 }
@@ -572,7 +573,23 @@ model VehiclePart {
   product   Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
   verified  Boolean      @default(false)
   createdAt DateTime     @default(now())
+  photos    FitmentPhoto[]
 
   @@index([type, paramsKey])
   @@index([productId])
+}
+
+/// Фото в базі сумісності: загальне фото моделі або фото конкретної деталі (як гілка в Telegram)
+model FitmentPhoto {
+  id        String        @id @default(cuid())
+  vehicleId Int?
+  vehicle   VehicleModel? @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  partId    Int?
+  part      VehiclePart?  @relation(fields: [partId], references: [id], onDelete: Cascade)
+  mime      String
+  data      Bytes
+  createdAt DateTime      @default(now())
+
+  @@index([vehicleId])
+  @@index([partId])
 }

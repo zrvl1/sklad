@@ -102,3 +102,49 @@ export async function deletePart(formData: FormData) {
   revalidatePath(`/fitment/${p.vehicleId}`);
   redirect(`/fitment/${p.vehicleId}?msg=` + encodeURIComponent("Деталь видалено"));
 }
+
+/** Фото до моделі або до деталі (браузер уже стиснув до ~1600 px JPEG) */
+export async function uploadFitmentPhotos(target: { vehicleId?: number; partId?: number }, formData: FormData) {
+  await requirePerm("products.edit");
+  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (!files.length) return { error: "Оберіть фото" };
+  if (files.some((f) => f.size > 4 * 1024 * 1024)) return { error: "Фото завелике (до 4 МБ після стиснення)" };
+  if (files.some((f) => !/^image\/(jpeg|png|webp)$/.test(f.type))) return { error: "Лише JPEG, PNG або WebP" };
+  let vehicleId = target.vehicleId ?? null;
+  if (target.partId) vehicleId = (await db.vehiclePart.findUniqueOrThrow({ where: { id: target.partId } })).vehicleId;
+  for (const f of files.slice(0, 10)) {
+    await db.fitmentPhoto.create({
+      data: { vehicleId: target.partId ? null : vehicleId, partId: target.partId ?? null, mime: f.type, data: Buffer.from(await f.arrayBuffer()) },
+    });
+  }
+  if (vehicleId) revalidatePath(`/fitment/${vehicleId}`);
+  return { ok: true };
+}
+
+export async function deleteFitmentPhoto(id: string) {
+  await requirePerm("products.edit");
+  const ph = await db.fitmentPhoto.delete({ where: { id }, include: { part: { select: { vehicleId: true } } } });
+  const vid = ph.vehicleId ?? ph.part?.vehicleId;
+  if (vid) revalidatePath(`/fitment/${vid}`);
+  return { ok: true };
+}
+
+/** Та сама деталь підходить і до іншої моделі (порівняли наживо) — копія з тими ж параметрами й прив'язкою до товару */
+export async function copyPartToVehicle(formData: FormData) {
+  await requirePerm("products.edit");
+  const id = Number(formData.get("id"));
+  const to = Number(formData.get("vehicleId"));
+  const back = String(formData.get("back") ?? "");
+  const p = await db.vehiclePart.findUnique({ where: { id } });
+  if (!p || !to) redirect(back || "/fitment");
+  const exists = await db.vehiclePart.findFirst({ where: { vehicleId: to, type: p!.type, paramsKey: p!.paramsKey } });
+  if (!exists) {
+    await db.vehiclePart.create({
+      data: { vehicleId: to, type: p!.type, params: p!.params, paramsKey: p!.paramsKey, oem: p!.oem, productId: p!.productId, note: `порівняно з деталлю моделі #${p!.vehicleId}` },
+    });
+  }
+  const v = await db.vehicleModel.findUnique({ where: { id: to }, select: { brand: true, model: true } });
+  revalidatePath(`/fitment/${p!.vehicleId}`);
+  revalidatePath(`/fitment/${to}`);
+  redirect(`${back || `/fitment/${p!.vehicleId}`}?msg=` + encodeURIComponent(exists ? `У ${v?.brand} ${v?.model} ця деталь уже є` : `Додано до ${v?.brand} ${v?.model}`));
+}

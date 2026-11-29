@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { ua } from "@/lib/names";
 import { PART_TYPES, VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
-import { addParts, deletePart, deleteVehicle, updatePart, updateVehicle } from "../actions";
+import { addParts, copyPartToVehicle, deletePart, deleteVehicle, updatePart, updateVehicle } from "../actions";
+import FitmentPhotos from "../FitmentPhotos";
 
 export default async function VehiclePage({
   params,
@@ -20,12 +21,17 @@ export default async function VehiclePage({
     where: { id: Number(id) },
     include: {
       parts: {
-        include: { product: { select: { id: true, name: true, nameTranslate: true, sku: true, price: true } } },
+        include: {
+          product: { select: { id: true, name: true, nameTranslate: true, sku: true, price: true } },
+          photos: { select: { id: true }, orderBy: { createdAt: "asc" } },
+        },
         orderBy: [{ type: "asc" }, { id: "asc" }],
       },
+      photos: { select: { id: true }, orderBy: { createdAt: "asc" } },
     },
   });
   if (!v) notFound();
+  const allVehicles = await db.vehicleModel.findMany({ where: { id: { not: v.id } }, select: { id: true, brand: true, model: true }, orderBy: [{ brand: "asc" }, { model: "asc" }] });
 
   // скільки інших моделей мають таку саму деталь (тип + параметри)
   const keys = v.parts.filter((p) => p.paramsKey).map((p) => ({ type: p.type, paramsKey: p.paramsKey! }));
@@ -51,6 +57,13 @@ export default async function VehiclePage({
       </div>
       {sp.msg && <div className="msg ok">{sp.msg}</div>}
       {sp.err && <div className="msg err">{sp.err}</div>}
+
+      <div className="panel">
+        <div className="small muted" style={{ marginBottom: 6 }}>
+          Фото моделі (загальний вигляд, табличка з номером двигуна)
+        </div>
+        <FitmentPhotos ids={v.photos.map((x) => x.id)} vehicleId={v.id} />
+      </div>
 
       <datalist id="part-types">
         {PART_TYPES.map((t) => (
@@ -98,68 +111,76 @@ export default async function VehiclePage({
         </details>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Деталь і параметри</th>
-            <th>Наш товар</th>
-            <th>Така сама в</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {v.parts.map((p) => {
-            const also = p.paramsKey ? others.get(`${p.type}|${p.paramsKey}`) ?? [] : [];
-            const q = [p.type.split(" ")[0], p.params].filter(Boolean).join(" ");
-            return (
-              <tr key={p.id}>
-                <td>
-                  <form action={updatePart} className="row" style={{ gap: 6 }}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <input name="type" list="part-types" defaultValue={p.type} style={{ width: 170 }} />
-                    <input name="params" defaultValue={p.params ?? ""} placeholder="параметри" style={{ width: 200 }} />
-                    <input name="oem" defaultValue={p.oem ?? ""} placeholder="маркування" style={{ width: 130 }} />
-                    <input name="note" defaultValue={p.note ?? ""} placeholder="примітка" style={{ width: 130 }} />
-                    <input name="product" placeholder={p.product ? "«-» відв'язати" : "артикул нашого товару"} style={{ width: 150 }} />
-                    <label className="small" style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                      <input type="checkbox" name="verified" defaultChecked={p.verified} /> перевірено
-                    </label>
-                    <button className="btn sm">Зберегти</button>
-                  </form>
-                </td>
-                <td className="small">
-                  {p.product ? (
-                    <Link href={`/products/${p.product.id}`}>
-                      {ua(p.product)} {p.product.sku ? `(${p.product.sku})` : ""}
-                    </Link>
-                  ) : (
-                    <span className="muted">—</span>
-                  )}
-                </td>
-                <td className="small">{also.length ? also.join(", ") : <span className="muted">—</span>}</td>
-                <td>
-                  <div className="row" style={{ gap: 6 }}>
-                    <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent(q)}`} title="Знайти аналоги в постачальників і в нашому каталозі">
-                      Аналоги
-                    </Link>
-                    <form action={deletePart}>
-                      <input type="hidden" name="id" value={p.id} />
-                      <button className="btn sm danger">✕</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-          {!v.parts.length && (
-            <tr>
-              <td colSpan={4} className="muted">
-                Деталей ще немає.
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
+      {v.parts.length === 0 && <p className="muted">Деталей ще немає. Додайте першу вище — з фото, як у гілці Telegram.</p>}
+      {v.parts.map((p) => {
+        const also = p.paramsKey ? others.get(`${p.type}|${p.paramsKey}`) ?? [] : [];
+        const q = [p.type.split(" ")[0], p.params].filter(Boolean).join(" ");
+        return (
+          <div key={p.id} className="panel">
+            <div className="toolbar" style={{ marginBottom: 6 }}>
+              <b>{p.type}</b>
+              {p.params && <span>{p.params}</span>}
+              {p.oem && <span className="badge">{p.oem}</span>}
+              {p.verified && <span className="badge ok">перевірено</span>}
+              <span className="spacer" />
+              <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent(q)}`} title="Знайти аналоги в постачальників і в нашому каталозі">
+                Де купити дешевше
+              </Link>
+            </div>
+            {p.note && <div className="small">{p.note}</div>}
+            <div className="small" style={{ margin: "4px 0" }}>
+              Наш товар:{" "}
+              {p.product ? (
+                <Link href={`/products/${p.product.id}`}>
+                  {ua(p.product)} {p.product.sku ? `(${p.product.sku})` : ""}
+                </Link>
+              ) : (
+                <span className="muted">не прив&apos;язано</span>
+              )}
+              {also.length > 0 && (
+                <>
+                  {" · "}така сама в: <b>{also.join(", ")}</b>
+                </>
+              )}
+            </div>
+            <FitmentPhotos ids={p.photos.map((x) => x.id)} partId={p.id} />
+            <details style={{ marginTop: 8 }}>
+              <summary className="small">Змінити · підходить ще до іншої моделі · видалити</summary>
+              <form action={updatePart} className="row" style={{ gap: 6, marginTop: 8 }}>
+                <input type="hidden" name="id" value={p.id} />
+                <input name="type" list="part-types" defaultValue={p.type} style={{ width: 170 }} />
+                <input name="params" defaultValue={p.params ?? ""} placeholder="параметри" style={{ width: 200 }} />
+                <input name="oem" defaultValue={p.oem ?? ""} placeholder="маркування" style={{ width: 130 }} />
+                <input name="note" defaultValue={p.note ?? ""} placeholder="примітка: де купив, ціна, відмінності" style={{ width: 240 }} />
+                <input name="product" placeholder={p.product ? "«-» відв'язати товар" : "артикул нашого товару"} style={{ width: 160 }} />
+                <label className="small" style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <input type="checkbox" name="verified" defaultChecked={p.verified} /> перевірено
+                </label>
+                <button className="btn sm">Зберегти</button>
+              </form>
+              <form action={copyPartToVehicle} className="row" style={{ gap: 6, marginTop: 8 }}>
+                <input type="hidden" name="id" value={p.id} />
+                <input type="hidden" name="back" value={`/fitment/${v.id}`} />
+                <select name="vehicleId" defaultValue="">
+                  <option value="" disabled>
+                    підходить також до моделі…
+                  </option>
+                  {allVehicles.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.brand} {o.model}
+                    </option>
+                  ))}
+                </select>
+                <button className="btn sm">Додати до цієї моделі</button>
+              </form>
+              <form action={deletePart} style={{ marginTop: 8 }}>
+                <input type="hidden" name="id" value={p.id} />
+                <button className="btn sm danger">Видалити деталь</button>
+              </form>
+            </details>
+          </div>
+        );
+      })}
 
       <details className="panel" style={{ marginTop: 16 }}>
         <summary>Редагувати модель</summary>

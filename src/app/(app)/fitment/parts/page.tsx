@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { ua } from "@/lib/names";
 import { PART_TYPES } from "@/lib/fitment";
+import { copyPartToVehicle } from "../actions";
 
 // Деталі за параметрами: одна і та сама деталь у різних моделях → готові назви карток для опту й роздробу
 export default async function PartsByParamsPage({ searchParams }: { searchParams: Promise<{ type?: string; q?: string; only?: string }> }) {
@@ -21,11 +22,12 @@ export default async function PartsByParamsPage({ searchParams }: { searchParams
     orderBy: [{ type: "asc" }, { paramsKey: "asc" }],
   });
 
-  type G = { type: string; params: string; models: { id: number; brand: string; model: string }[]; products: Map<number, string>; oem: Set<string>; verified: number };
+  const allVehicles = await db.vehicleModel.findMany({ select: { id: true, brand: true, model: true }, orderBy: [{ brand: "asc" }, { model: "asc" }] });
+  type G = { firstId: number; type: string; params: string; models: { id: number; brand: string; model: string }[]; products: Map<number, string>; oem: Set<string>; verified: number };
   const groups = new Map<string, G>();
   for (const p of parts) {
     const k = `${p.type}|${p.paramsKey ?? `#${p.id}`}`;
-    const g: G = groups.get(k) ?? { type: p.type, params: p.params ?? "", models: [], products: new Map<number, string>(), oem: new Set<string>(), verified: 0 };
+    const g: G = groups.get(k) ?? { firstId: p.id, type: p.type, params: p.params ?? "", models: [], products: new Map<number, string>(), oem: new Set<string>(), verified: 0 };
     if (!g.models.some((m) => m.id === p.vehicle.id)) g.models.push(p.vehicle);
     if (p.product) g.products.set(p.product.id, `${ua(p.product)}${p.product.sku ? ` (${p.product.sku})` : ""}`);
     if (p.oem) g.oem.add(p.oem);
@@ -112,8 +114,25 @@ export default async function PartsByParamsPage({ searchParams }: { searchParams
                 <td className="small">{g.products.size ? [...g.products.values()].join("; ") : <span className="muted">немає</span>}</td>
                 <td>
                   <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent([g.type.split(" ")[0], g.params].filter(Boolean).join(" "))}`}>
-                    Аналоги
+                    Де дешевше
                   </Link>
+                  <form action={copyPartToVehicle} style={{ marginTop: 6 }}>
+                    <input type="hidden" name="id" value={g.firstId} />
+                    <input type="hidden" name="back" value="/fitment/parts" />
+                    <select name="vehicleId" defaultValue="" style={{ maxWidth: 160 }}>
+                      <option value="" disabled>
+                        + ще модель…
+                      </option>
+                      {allVehicles
+                        .filter((o) => !g.models.some((m) => m.id === o.id))
+                        .map((o) => (
+                          <option key={o.id} value={o.id}>
+                            {o.brand} {o.model}
+                          </option>
+                        ))}
+                    </select>
+                    <button className="btn sm">OK</button>
+                  </form>
                 </td>
               </tr>
             );
