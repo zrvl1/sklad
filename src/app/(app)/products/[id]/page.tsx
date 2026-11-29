@@ -37,6 +37,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
       },
       moves: { include: { cell: true, user: true }, orderBy: { createdAt: "desc" }, take: 30 },
       saleLines: { include: { order: true }, orderBy: { order: { orderTime: "desc" } }, take: 20 },
+      vehicleParts: { include: { vehicle: true }, orderBy: { vehicle: { brand: "asc" } } },
     },
   });
   if (!product) notFound();
@@ -171,6 +172,19 @@ export default async function ProductPage({ params, searchParams }: Props) {
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>{ua(product)}</h1>
         <span className="spacer" />
+        {product.vehicleParts.length > 0 && (
+          <span className="small" title="З бази «Моделі й сумісність»">
+            Підходить:{" "}
+            {product.vehicleParts.map((vp, i) => (
+              <span key={vp.id}>
+                {i > 0 && ", "}
+                <Link href={`/fitment/${vp.vehicleId}`}>
+                  {vp.vehicle.brand} {vp.vehicle.model}
+                </Link>
+              </span>
+            ))}
+          </span>
+        )}
         <PrintButton className="btn" href={`/print/labels?items=${product.id}:1`}>
           🖨 Цінник
         </PrintButton>

@@ -165,6 +165,7 @@ model Product {
   inventoryLines   InventoryLine[]
   saleLines        SdOrderLine[]
   writeOffLines    WriteOffLine[]
+  vehicleParts     VehiclePart[]
 
   @@index([barcode])
   @@index([sku])
@@ -539,5 +540,39 @@ model ProductImage {
   data      Bytes
   createdAt DateTime @default(now())
 
+  @@index([productId])
+}
+
+/// Моделі техніки (мотоцикли, мопеди, мотоблоки…) — для бази сумісності деталей
+model VehicleModel {
+  id        Int           @id @default(autoincrement())
+  kind      String        @default("мотоцикл") // мотоцикл, мопед, скутер, мотоблок, культиватор, квадроцикл, пітбайк, інше
+  brand     String
+  model     String
+  years     String?
+  engine    String? // двигун, напр. 163FML, 172FMM, 178F
+  note      String?
+  createdAt DateTime      @default(now())
+  parts     VehiclePart[]
+
+  @@index([brand, model])
+}
+
+/// Деталь конкретної моделі: тип + параметри (за параметрами шукаємо аналоги в постачальників і зводимо сумісність)
+model VehiclePart {
+  id        Int          @id @default(autoincrement())
+  vehicleId Int
+  vehicle   VehicleModel @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  type      String // «Зірка передня», «Трос зчеплення» …
+  params    String? // «428×15, шліци 20 мм»
+  paramsKey String? // нормалізовані параметри для групування
+  oem       String? // маркування / оригінальний номер
+  note      String?
+  productId Int?
+  product   Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  verified  Boolean      @default(false)
+  createdAt DateTime     @default(now())
+
+  @@index([type, paramsKey])
   @@index([productId])
 }

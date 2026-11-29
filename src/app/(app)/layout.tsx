@@ -21,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Link href="/products">Товари</Link>
         {can(user, "products.edit") && <Link href="/categories">Категорії</Link>}
         {can(user, "products.edit") && <Link href="/products/kits">Комплекти (картки)</Link>}
+        {can(user, "products.edit") && <Link href="/fitment">Моделі й сумісність</Link>}
         {can(user, "products.edit") && <Link href="/products/fill">Заповнення даних</Link>}
         {can(user, "products.edit") && <Link href="/products/bulk-params">Характеристики масово</Link>}
         {can(user, "products.edit") && <Link href="/products/dupes">Однакові назви</Link>}
