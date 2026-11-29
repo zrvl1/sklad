@@ -74,6 +74,14 @@ async function sdUpdateStatus(id: number, statusId: number) {
   return { ok, status: res.status, text: text.slice(0, 300) };
 }
 
+/** Телефон контакту заявки (лише цифри, останні 9) — для порівняння повторних заявок */
+function phoneOf(o: Record<string, unknown>): string {
+  const c = (o.primaryContact ?? (Array.isArray(o.contacts) ? o.contacts[0] : null) ?? {}) as Record<string, unknown>;
+  const raw = Array.isArray(c.phone) ? c.phone[0] : c.phone;
+  const d = String(raw ?? "").replace(/\D/g, "");
+  return d.length >= 9 ? d.slice(-9) : "";
+}
+
 export type AfterHoursLog = { at: string; id: number; ok: boolean; info: string };
 
 /** dryRun — лише показати, які заявки змінились би */
@@ -83,14 +91,27 @@ export async function runAfterHours(dryRun = false): Promise<{ checked: number; 
   if (!cfg.fromStatusId || !cfg.toStatusId) return { checked: 0, changed: [], skipped: "не вибрано статуси" };
   if (!dryRun && !writeKeyConfigured()) return { checked: 0, changed: [], skipped: "немає SALESDRIVE_ORDERS_WRITE_KEY" };
   const orders = await fetchOrdersByStatusLive([cfg.fromStatusId]);
+  const ageOf = (o: Record<string, unknown>) => Date.now() - new Date(String(o.orderTime).replace(" ", "T") + "+02:00").getTime();
+  // Клієнт, якому за останні 18 год уже пішло SMS (його заявка вже в «Новий СМС»), вдруге SMS не отримує:
+  // друга заявка лишається в «Новий» — менеджер побачить обидві зранку. Телефони ніде не зберігаються.
+  const smsPhones = new Set(
+    (await fetchOrdersByStatusLive([cfg.toStatusId])).filter((o) => ageOf(o) <= 18 * 3600_000).map(phoneOf).filter(Boolean)
+  );
+  // старіші заявки першими — SMS отримує перша заявка клієнта
+  orders.sort((a, b) => String(a.orderTime ?? "").localeCompare(String(b.orderTime ?? "")));
   const out: AfterHoursLog[] = [];
   for (const o of orders) {
     const id = Number(o.id);
     const t = orderKyiv(String(o.orderTime ?? ""));
     if (!id || !t || !isAfterHours(cfg, t.day, t.min)) continue;
     // лише свіжі (до 18 год) — старі «Нові» менеджер опрацьовує сам
-    const age = Date.now() - new Date(String(o.orderTime).replace(" ", "T") + "+02:00").getTime();
-    if (age > 18 * 3600_000) continue;
+    if (ageOf(o) > 18 * 3600_000) continue;
+    const phone = phoneOf(o);
+    if (phone && smsPhones.has(phone)) {
+      if (dryRun) out.push({ at: new Date().toISOString(), id, ok: true, info: "пропущено: цьому клієнту SMS уже надіслано (повторна заявка)" });
+      continue;
+    }
+    if (phone) smsPhones.add(phone);
     if (dryRun) {
       out.push({ at: new Date().toISOString(), id, ok: true, info: `змінилась би (заявка ${String(o.orderTime).slice(0, 16)})` });
       continue;
