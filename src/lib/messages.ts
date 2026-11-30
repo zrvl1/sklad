@@ -312,7 +312,19 @@ export function suggestTemplate(o: OrderInfo, now = new Date()): string {
 export async function refreshMessageOrders(page = false): Promise<{ count: number; at: string }> {
   const { cachedStatuses, fetchOrdersByStatusLive, fieldOptions } = await import("./orders");
   const ids = await listStatusIds(await cachedStatuses());
-  const raw = ids.length ? await fetchOrdersByStatusLive(ids, page) : [];
+  let raw: Record<string, unknown>[] = [];
+  try {
+    raw = ids.length ? await fetchOrdersByStatusLive(ids, page) : [];
+  } catch (e) {
+    // підказка, хто з'їдає ліміт SalesDrive
+    const { backfillState } = await import("./orders");
+    const b = await backfillState();
+    let n = 0;
+    try {
+      n = (JSON.parse((await getSetting("sdListLog")) ?? "[]") as number[]).filter((t) => t > Date.now() - 60_000).length;
+    } catch {}
+    throw new Error(`${e instanceof Error ? e.message : e} [наших запитів за хвилину: ${n}${b ? `; іде фонове завантаження заявок, сторінка ${b.page}${b.pages ? ` з ${b.pages}` : ""}` : ""}]`);
+  }
   const opts = await fieldOptions();
   const infos = raw.map((o) => parseOrder(o, opts));
   const keep = infos.map((i) => i.id);

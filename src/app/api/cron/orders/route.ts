@@ -29,6 +29,10 @@ export async function GET(req: Request) {
     messages = { error: e instanceof Error ? e.message : String(e) };
   }
   if (!(await backfillState())) return Response.json({ ok: true, idle: true, afterHours, messages });
+  // Велике фонове завантаження заявок — лише вночі (22:00–07:00 за Києвом): вдень ліміт SalesDrive (10 запитів/хв)
+  // потрібен для роботи — «Повідомлення клієнту», збирання, синхронізація.
+  const h = Number(new Date().toLocaleString("en-US", { timeZone: "Europe/Kyiv", hour: "numeric", hour12: false }));
+  if (h >= 7 && h < 22) return Response.json({ ok: true, backfill: "paused until 22:00", afterHours, messages });
   try {
     return Response.json({ ok: true, ...(await backfillOrders()) });
   } catch (e) {
