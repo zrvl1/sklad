@@ -11,12 +11,34 @@ export function ordersEnabled() {
   return Boolean(process.env.SALESDRIVE_URL && process.env.SALESDRIVE_ORDERS_KEY);
 }
 
-// SalesDrive: не більше 10 запитів списку заявок за хвилину — тримаємо паузу ≥ 6,5 с між ними
-let lastListCall = 0;
+// SalesDrive: не більше 10 запитів списку заявок за хвилину на ключ — спільний облік у базі для всіх процесів
+// (фонова синхронізація, крон, сторінки). Фоновим задачам — до 6 запитів за хвилину, сторінкам, які відкриває
+// людина, — до 9: так «Повідомлення клієнту» майже завжди мають вільні запити.
+const SLOT_KEY = "sdListLog";
+async function acquireListSlot(page: boolean): Promise<boolean> {
+  const cap = page ? 9 : 6;
+  const deadline = Date.now() + (page ? 25_000 : 70_000);
+  for (;;) {
+    const now = Date.now();
+    let log: number[] = [];
+    try {
+      log = (JSON.parse((await getSetting(SLOT_KEY)) ?? "[]") as number[]).filter((t) => t > now - 60_000).sort((a, b) => a - b);
+    } catch {
+      log = [];
+    }
+    if (log.length < cap) {
+      await setSetting(SLOT_KEY, JSON.stringify([...log, now]));
+      return true;
+    }
+    const wait = log[log.length - cap] + 60_000 - now + 300;
+    if (now + wait > deadline) return false;
+    await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
 async function sdGetList(params: Record<string, string>, fastFail = false) {
-  const wait = lastListCall + 6500 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastListCall = Date.now();
+  const got = await acquireListSlot(fastFail);
+  if (!got && fastFail) throw new Error("SalesDrive тимчасово обмежив запити (до 10 на хвилину) — оновіть сторінку за хвилину");
   try {
     return await sdGet("/api/order/list/", params);
   } catch (e) {
@@ -24,7 +46,6 @@ async function sdGetList(params: Record<string, string>, fastFail = false) {
     // на сторінці, яку відкриває людина, не чекаємо хвилину (інакше сторінка «не відкривається»)
     if (fastFail) throw new Error("SalesDrive тимчасово обмежив запити (до 10 на хвилину) — оновіть сторінку за хвилину");
     await new Promise((r) => setTimeout(r, 61_000)); // ліміт уже вичерпано (напр. інший запит) — чекаємо хвилину
-    lastListCall = Date.now();
     return await sdGet("/api/order/list/", params);
   }
 }
@@ -260,7 +281,7 @@ export async function fetchOrderLive(id: number, fastFail = false): Promise<Reco
     { "filter[id][from]": String(id), "filter[id][to]": String(id), limit: "5" },
     { "filter[id][]": String(id), limit: "5" },
   ];
-  // формат фільтра, що спрацював минулого разу, — першим (кожен запит списку = пауза 6,5 с)
+  // формат фільтра, що спрацював минулого разу, — першим (кожен запит списку — з ліміту 10 на хвилину)
   const known = Number((await getSetting("sdIdFilter")) ?? "-1");
   const order = known >= 0 && known < tries.length ? [known, ...tries.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...tries.keys()];
   for (const i of order) {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import OrderList, { type ListRow } from "./OrderList";
+import Retry from "./Retry";
 import { can, requirePerm } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cachedStatuses, fetchOrderLive, fetchOrdersByStatusLive, fetchStatuses, fieldOptions, normTtn } from "@/lib/orders";
@@ -149,7 +150,12 @@ async function LiveList({ statusIds }: { statusIds: number[] }) {
         suggested: suggestTemplate(info),
       }));
   } catch (e) {
-    return <div className="msg err">SalesDrive: {e instanceof Error ? e.message : String(e)}</div>;
+    const m = e instanceof Error ? e.message : String(e);
+    return (
+      <div className="msg err">
+        SalesDrive: {m} {/обмежив запити/.test(m) && <Retry seconds={30} />}
+      </div>
+    );
   }
   if (!rows.length) return <p className="muted">Заявок у цьому статусі немає.</p>;
   return (
