@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { MONEY_KINDS, type MoneyKind } from "@/lib/finance-consts";
 import { ensureStockSnapshot, monthSummary, stockSnapshot, stockValueNow } from "@/lib/finance";
 import { dateInput, dateUa, money } from "@/lib/util";
-import { deleteExpense } from "./actions";
+import { deleteExpense, saveOpeningBalances } from "./actions";
+import { BAL_GROUPS, cashTotal, loadBalances, sumGroup, type BalGroup } from "@/lib/balances";
 import MoneyForm from "./MoneyForm";
 
 type SP = Promise<{ month?: string; kind?: string; msg?: string; err?: string }>;
@@ -24,6 +25,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
   if (month === cur) await ensureStockSnapshot(now);
   const [stockStart, stockEndSnap, stockNow] = await Promise.all([stockSnapshot(month), stockSnapshot(next), month === cur ? stockValueNow() : null]);
   const stockEnd = stockNow ?? stockEndSnap;
+  const [bal, balNext] = await Promise.all([loadBalances(month), loadBalances(next)]);
   const [rows, usedRaw, s] = await Promise.all([
     db.expense.findMany({ where: { date: { gte: from, lt: to } }, orderBy: { date: "desc" }, include: { createdBy: { select: { name: true } } } }),
     db.expense.findMany({ distinct: ["kind", "category"], select: { kind: true, category: true } }),
@@ -192,6 +194,113 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
         <div className="muted">
           Знімок робиться сам 1-го числа. Гроші «в товарі»: якщо склад виріс, частина прибутку лежить на полицях, а не на рахунку.
         </div>
+      </div>
+
+
+      <div className="panel" id="bal">
+        <h2 style={{ marginTop: 0 }}>Залишки на 1 число</h2>
+        {bal ? (
+          <table className="small">
+            <tbody>
+              {(Object.keys(BAL_GROUPS) as BalGroup[]).map((g) => (
+                <tr key={g}>
+                  <td>{BAL_GROUPS[g].title}</td>
+                  <td className="num">
+                    <b style={red(sumGroup(bal, g))}>{money(sumGroup(bal, g))}</b>
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td>
+                  <b>Живі гроші на 1 число</b> <span className="muted">(рахунки + в дорозі)</span>
+                </td>
+                <td className="num">
+                  <b>{money(cashTotal(bal))}</b>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  Очікувано {month === cur ? "зараз" : "на кінець місяця"} <span className="muted">(1 число + різниця за місяць)</span>
+                </td>
+                <td className="num">{money(cashTotal(bal) + s.cashNet)}</td>
+              </tr>
+              {balNext && (
+                <>
+                  <tr>
+                    <td>Фактично на 1 число наступного місяця</td>
+                    <td className="num">{money(cashTotal(balNext))}</td>
+                  </tr>
+                  <tr>
+                    <td>
+                      <b>Розбіжність</b> <span className="muted">(чого не внесли: витрати, повернення, вивели собі)</span>
+                    </td>
+                    <td className="num">
+                      <b style={red(cashTotal(balNext) - (cashTotal(bal) + s.cashNet))}>{money(cashTotal(balNext) - (cashTotal(bal) + s.cashNet))}</b>
+                    </td>
+                  </tr>
+                </>
+              )}
+            </tbody>
+          </table>
+        ) : (
+          <p className="small">
+            Ще не внесено. Вранці 1-го числа, до перших продажів, впишіть суми на всіх рахунках і сервісах — тоді в кінці місяця видно, скільки мало
+            бути і скільки є насправді.
+          </p>
+        )}
+        {bal?.orders && <p className="small">Незакриті заявки: {bal.orders}</p>}
+        {bal?.savedAt && (
+          <p className="muted small">
+            Внесено {new Date(bal.savedAt).toLocaleString("uk-UA", { timeZone: "Europe/Kyiv" })}
+            {bal.by ? ` · ${bal.by}` : ""}
+          </p>
+        )}
+        <details open={!bal}>
+          <summary className="btn sm">{bal ? "Змінити залишки" : "Внести залишки"}</summary>
+          <form action={saveOpeningBalances} style={{ marginTop: 8 }}>
+            <input type="hidden" name="month" value={month} />
+            {(Object.keys(BAL_GROUPS) as BalGroup[]).map((g) => {
+              const saved = (bal?.rows ?? []).filter((r) => r.group === g);
+              const names: string[] = [...BAL_GROUPS[g].rows];
+              for (const r of saved) if (!names.includes(r.name)) names.push(r.name);
+              names.push("", "");
+              return (
+                <div key={g} style={{ marginBottom: 10 }}>
+                  <b className="small">{BAL_GROUPS[g].title}</b>
+                  <table className="small">
+                    <tbody>
+                      {names.slice(0, 12).map((n, i) => {
+                        const r = saved.find((x) => x.name === n && n !== "");
+                        return (
+                          <tr key={i}>
+                            <td>
+                              <input name={`${g}_n_${i}`} defaultValue={n} placeholder="ще рахунок / сервіс" style={{ width: 260 }} />
+                            </td>
+                            <td>
+                              <input name={`${g}_a_${i}`} defaultValue={r ? String(r.amount) : ""} inputMode="decimal" placeholder="грн" style={{ width: 110 }} />
+                            </td>
+                            <td>
+                              <input name={`${g}_c_${i}`} defaultValue={r?.note ?? ""} placeholder="примітка" style={{ width: 200 }} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              );
+            })}
+            <label className="small">
+              Незакриті заявки в SalesDrive (статуси, кількість, сума)
+              <textarea name="orders" defaultValue={bal?.orders ?? ""} rows={3} style={{ width: "100%" }} placeholder="напр. Нові 3 — 2 400; Відправлені 12 — 9 800; Повернення 1 — 650" />
+            </label>
+            <p className="muted small">
+              Порожні суми не зберігаються. Борг постачальнику — з мінусом. Баланс Google Ads/сервісів — це вже сплачені гроші, вони не входять у «живі
+              гроші».
+            </p>
+            <button className="btn primary">Зберегти залишки</button>
+          </form>
+        </details>
       </div>
 
       <MoneyForm defDate={defDate} defKind={defKind} used={used} />
