@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import OrderList, { type ListRow } from "./OrderList";
-import Retry from "./Retry";
 import { can, requirePerm } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { cachedStatuses, fetchOrderLive, fetchOrdersByStatusLive, fetchStatuses, fieldOptions, normTtn } from "@/lib/orders";
-import { fill, listStatusIds, loadShop, loadTemplates, parseOrder, suggestTemplate } from "@/lib/messages";
-import { saveListStatuses } from "./settings/actions";
+import { cachedStatuses, fetchOrderLive, fetchStatuses, fieldOptions, normTtn } from "@/lib/orders";
+import { fill, listStatusIds, loadShop, loadTemplates, parseOrder, suggestTemplate, type OrderInfo } from "@/lib/messages";
+import { getSetting } from "@/lib/util";
+import { refreshMessagesNow, saveListStatuses } from "./settings/actions";
 import MessageCards from "./MessageCards";
 
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ order?: string; debug?: string }> }) {
+export default async function MessagesPage({ searchParams }: { searchParams: Promise<{ order?: string; debug?: string; err?: string }> }) {
   const user = await requirePerm("picking");
   const sp = await searchParams;
   const q = (sp.order ?? "").trim();
@@ -28,11 +28,12 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   let keys: string[] = [];
   if (orderId) {
     try {
-      const raw = await fetchOrderLive(orderId, true);
-      if (!raw) error = `Заявку №${orderId} не знайдено в SalesDrive`;
+      const hit = await db.messageOrder.findUnique({ where: { id: orderId } });
+      const raw = hit ? null : await fetchOrderLive(orderId, true);
+      if (!hit && !raw) error = `Заявку №${orderId} не знайдено в SalesDrive`;
       else {
-        keys = Object.keys(raw);
-        info = parseOrder(raw, await fieldOptions());
+        keys = raw ? Object.keys(raw) : [];
+        info = hit ? (hit.info as unknown as OrderInfo) : parseOrder(raw!, await fieldOptions());
         const [tpls, shop] = await Promise.all([loadTemplates(), loadShop()]);
         cards = tpls.map((t) => ({ key: t.key, title: t.title, text: fill(t.text, info!, shop) }));
       }
@@ -65,13 +66,14 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
       </div>
       <p className="muted small">
         Введіть номер заявки або відскануйте ТТН — шаблони заповняться даними заявки. «Копіювати й відкрити Viber/Telegram» скопіює текст і відкриє чат
-        клієнта: залишиться вставити (Ctrl+V) і надіслати. Дані клієнта беруться з SalesDrive і в додатку не зберігаються.
+        клієнта: залишиться вставити (Ctrl+V) і надіслати. Заявки вибраних статусів тримаються в додатку, лише поки вони в цих статусах (не довше 7 днів).
       </p>
       <form className="panel toolbar">
         <input name="order" defaultValue={q} placeholder="№ заявки або ТТН" autoFocus style={{ minWidth: 240 }} />
         <button className="btn primary">Заповнити</button>
       </form>
       {error && <div className="msg err">{error}</div>}
+      {sp.err && <div className="msg err">{sp.err}</div>}
       {q && (
         <p>
           <Link href="/messages">← До списку заявок</Link>
@@ -96,7 +98,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
               </form>
             )}
           </div>
-          <Suspense fallback={<p className="muted">Завантажую заявки з SalesDrive…</p>}>
+          <Suspense fallback={<p className="muted">Завантажую…</p>}>
             <LiveList statusIds={listIds} />
           </Suspense>
         </div>
@@ -125,45 +127,45 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   );
 }
 
-/** Список заявок вантажиться окремо (сторінка відкривається одразу), шаблони для кожної заявки готуються тут же — відкриваються без нового запиту */
+/** Список заявок з кешу (оновлюється кроном кожні 2 хв) — відкривається миттєво; шаблони для кожної заявки готуються тут же */
 async function LiveList({ statusIds }: { statusIds: number[] }) {
   if (!statusIds.length) return <p className="muted">Виберіть статус, заявки якого показувати.</p>;
-  let rows: ListRow[] = [];
-  try {
-    const [raw, opts, tpls, shop] = await Promise.all([fetchOrdersByStatusLive(statusIds, true), fieldOptions(), loadTemplates(), loadShop()]);
-    rows = raw
-      .map((o) => parseOrder(o, opts))
-      .sort((a, b) => b.time.localeCompare(a.time))
-      .map((info) => ({
-        id: info.id,
-        extId: info.extId,
-        time: info.time,
-        name: info.name,
-        phone: info.phone,
-        total: info.total,
-        payment: info.payment,
-        cod: info.cod,
-        delivery: info.delivery,
-        ttn: info.ttn,
-        site: info.site,
-        cards: tpls.map((t) => ({ key: t.key, title: t.title, text: fill(t.text, info, shop) })),
-        suggested: suggestTemplate(info),
-      }));
-  } catch (e) {
-    const m = e instanceof Error ? e.message : String(e);
-    return (
-      <div className="msg err">
-        SalesDrive: {m} {/обмежив запити/.test(m) && <Retry seconds={30} />}
-      </div>
-    );
-  }
-  if (!rows.length) return <p className="muted">Заявок у цьому статусі немає.</p>;
+  const [cached, at, tpls, shop] = await Promise.all([
+    db.messageOrder.findMany({ where: { statusId: { in: statusIds } }, orderBy: { time: "desc" } }),
+    getSetting("msgOrdersAt"),
+    loadTemplates(),
+    loadShop(),
+  ]);
+  const rows: ListRow[] = cached.map((c) => {
+    const info = c.info as unknown as OrderInfo;
+    return {
+      id: info.id,
+      extId: info.extId,
+      time: info.time,
+      name: info.name,
+      phone: info.phone,
+      total: info.total,
+      payment: info.payment,
+      cod: info.cod,
+      delivery: info.delivery,
+      ttn: info.ttn,
+      site: info.site,
+      cards: tpls.map((t) => ({ key: t.key, title: t.title, text: fill(t.text, info, shop) })),
+      suggested: suggestTemplate(info),
+    };
+  });
+  const ago = at ? Math.round((Date.now() - new Date(at).getTime()) / 60000) : null;
   return (
     <>
-      <div className="small muted" style={{ marginBottom: 6 }}>
-        Заявок: {rows.length}
+      <div className="toolbar" style={{ marginBottom: 6 }}>
+        <span className="small muted">
+          Заявок: {rows.length} · {ago === null ? "ще не оновлювались" : `оновлено ${ago < 1 ? "щойно" : `${ago} хв тому`}`} (автоматично кожні 2 хв)
+        </span>
+        <form action={refreshMessagesNow}>
+          <button className="btn sm">⟳ Оновити зараз</button>
+        </form>
       </div>
-      <OrderList rows={rows} />
+      {rows.length ? <OrderList rows={rows} /> : <p className="muted">Заявок у цьому статусі немає.</p>}
     </>
   );
 }

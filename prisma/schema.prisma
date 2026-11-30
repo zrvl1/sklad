@@ -593,3 +593,13 @@ model FitmentPhoto {
   @@index([vehicleId])
   @@index([partId])
 }
+
+/// Активні заявки для «Повідомлення клієнту» (кеш, щоб список відкривався миттєво).
+/// Лише заявки у вибраних статусах; рядок видаляється, щойно заявка виходить з цих статусів, і не пізніше ніж за 7 днів.
+model MessageOrder {
+  id        Int      @id // ID заявки в SalesDrive
+  statusId  Int
+  time      String
+  info      Json // OrderInfo: ім'я, телефон, товари, доставка — для заповнення шаблонів
+  updatedAt DateTime @updatedAt
+}

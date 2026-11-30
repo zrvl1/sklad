@@ -2,7 +2,8 @@
  * Шаблони повідомлень клієнтам (Viber / Telegram / SMS) із підстановкою даних заявки SalesDrive.
  * Дані клієнта беруться з SalesDrive в момент показу і ніде не зберігаються.
  */
-import { getSetting } from "./util";
+import { getSetting, setSetting } from "./util";
+import { db } from "./db";
 
 export type MsgTemplate = { key: string; title: string; text: string };
 
@@ -302,4 +303,30 @@ export function suggestTemplate(o: OrderInfo, now = new Date()): string {
   if (o.cod > 0 || /наклад|післяплат|при отрим|cash|cod/i.test(o.payment)) return "acceptedCod";
   if (/оплачен|monobank|plata|карт|онлайн|liqpay|передоплат/i.test(o.payment)) return "acceptedPaid";
   return "acceptedCod";
+}
+
+/**
+ * Оновити кеш заявок для «Повідомлення клієнту» з SalesDrive (крон кожні 2 хв або кнопка «Оновити»).
+ * Заявки, що вийшли з вибраних статусів, і все старше 7 днів — видаляються.
+ */
+export async function refreshMessageOrders(page = false): Promise<{ count: number; at: string }> {
+  const { cachedStatuses, fetchOrdersByStatusLive, fieldOptions } = await import("./orders");
+  const ids = await listStatusIds(await cachedStatuses());
+  const raw = ids.length ? await fetchOrdersByStatusLive(ids, page) : [];
+  const opts = await fieldOptions();
+  const infos = raw.map((o) => parseOrder(o, opts));
+  const keep = infos.map((i) => i.id);
+  await db.$transaction([
+    db.messageOrder.deleteMany({ where: { OR: [{ id: { notIn: keep.length ? keep : [0] } }, { updatedAt: { lt: new Date(Date.now() - 7 * 864e5) } }] } }),
+    ...infos.map((i) =>
+      db.messageOrder.upsert({
+        where: { id: i.id },
+        create: { id: i.id, statusId: i.statusId, time: i.time, info: i },
+        update: { statusId: i.statusId, time: i.time, info: i },
+      })
+    ),
+  ]);
+  const at = new Date().toISOString();
+  await setSetting("msgOrdersAt", at);
+  return { count: infos.length, at };
 }

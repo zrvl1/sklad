@@ -20,7 +20,15 @@ export async function GET(req: Request) {
   } catch (e) {
     afterHours = { error: e instanceof Error ? e.message : String(e) };
   }
-  if (!(await backfillState())) return Response.json({ ok: true, idle: true, afterHours });
+  // Кеш заявок для «Повідомлення клієнту» — щоб список відкривався миттєво
+  let messages: unknown = null;
+  try {
+    const { refreshMessageOrders } = await import("@/lib/messages");
+    messages = await refreshMessageOrders();
+  } catch (e) {
+    messages = { error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!(await backfillState())) return Response.json({ ok: true, idle: true, afterHours, messages });
   try {
     return Response.json({ ok: true, ...(await backfillOrders()) });
   } catch (e) {
