@@ -13,7 +13,7 @@ export function ordersEnabled() {
 
 // SalesDrive: не більше 10 запитів списку заявок за хвилину — тримаємо паузу ≥ 6,5 с між ними
 let lastListCall = 0;
-async function sdGetList(params: Record<string, string>) {
+async function sdGetList(params: Record<string, string>, fastFail = false) {
   const wait = lastListCall + 6500 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastListCall = Date.now();
@@ -21,6 +21,8 @@ async function sdGetList(params: Record<string, string>) {
     return await sdGet("/api/order/list/", params);
   } catch (e) {
     if (!/limit reached/i.test(String(e))) throw e;
+    // на сторінці, яку відкриває людина, не чекаємо хвилину (інакше сторінка «не відкривається»)
+    if (fastFail) throw new Error("SalesDrive тимчасово обмежив запити (до 10 на хвилину) — оновіть сторінку за хвилину");
     await new Promise((r) => setTimeout(r, 61_000)); // ліміт уже вичерпано (напр. інший запит) — чекаємо хвилину
     lastListCall = Date.now();
     return await sdGet("/api/order/list/", params);
@@ -250,7 +252,7 @@ async function fetchOrderPages(filter: Record<string, string>, firstPage: number
  * Одна заявка з контактами — ЛИШЕ для показу менеджеру (шаблон повідомлення клієнту).
  * Нічого з контактних даних не зберігаємо в базі.
  */
-export async function fetchOrderLive(id: number): Promise<Record<string, unknown> | null> {
+export async function fetchOrderLive(id: number, fastFail = false): Promise<Record<string, unknown> | null> {
   if (!ordersEnabled()) throw new Error("Не налаштовано SALESDRIVE_ORDERS_KEY");
   // SalesDrive може ігнорувати невідомий фільтр і віддати останні заявки — тому завжди звіряємо id
   const tries: Record<string, string>[] = [
@@ -263,20 +265,21 @@ export async function fetchOrderLive(id: number): Promise<Record<string, unknown
   const order = known >= 0 && known < tries.length ? [known, ...tries.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...tries.keys()];
   for (const i of order) {
     try {
-      const r = await sdGetList(tries[i]);
+      const r = await sdGetList(tries[i], fastFail);
       await rememberFieldOptions(r?.meta);
       const hit = ((r?.data ?? []) as Record<string, unknown>[]).find((o) => Number(o.id) === id);
       if (hit) {
         if (i !== known) await setSetting("sdIdFilter", String(i));
         return hit;
       }
-    } catch {
+    } catch (e) {
+      if (fastFail && /обмежив запити/.test(String(e))) throw e;
       /* пробуємо інший формат фільтра */
     }
   }
   // запасний шлях: останні змінені заявки (2 сторінки по 100)
   for (let page = 1; page <= 2; page++) {
-    const r = await sdGetList({ limit: "100", page: String(page), "filter[updateAt][from]": sdTime(new Date(Date.now() - 30 * 864e5)) });
+    const r = await sdGetList({ limit: "100", page: String(page), "filter[updateAt][from]": sdTime(new Date(Date.now() - 30 * 864e5)) }, fastFail);
     const hit = ((r?.data ?? []) as Record<string, unknown>[]).find((o) => Number(o.id) === id);
     if (hit) return hit;
   }
@@ -314,11 +317,11 @@ export async function fieldOptions(): Promise<Record<string, Record<string, stri
  * Заявки з вибраними статусами — наживо з SalesDrive (для списку «Повідомлення клієнту»).
  * Видалені або переведені в інший статус заявки зникають самі. Контакти не зберігаємо.
  */
-export async function fetchOrdersByStatusLive(statusIds: number[]): Promise<Record<string, unknown>[]> {
+export async function fetchOrdersByStatusLive(statusIds: number[], fastFail = false): Promise<Record<string, unknown>[]> {
   if (!ordersEnabled()) throw new Error("Не налаштовано SALESDRIVE_ORDERS_KEY");
   const out: Record<string, unknown>[] = [];
   for (const st of statusIds.slice(0, 3)) {
-    const r = await sdGetList({ "filter[statusId]": String(st), limit: "100", page: "1" });
+    const r = await sdGetList({ "filter[statusId]": String(st), limit: "100", page: "1" }, fastFail);
     await rememberFieldOptions(r?.meta);
     out.push(...((r?.data ?? []) as Record<string, unknown>[]));
   }

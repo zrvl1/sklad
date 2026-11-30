@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import OrderList, { type ListRow } from "./OrderList";
 import { can, requirePerm } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { cachedStatuses, fetchOrderLive, fetchOrdersByStatusLive, fetchStatuses, fieldOptions, normTtn } from "@/lib/orders";
@@ -25,7 +27,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
   let keys: string[] = [];
   if (orderId) {
     try {
-      const raw = await fetchOrderLive(orderId);
+      const raw = await fetchOrderLive(orderId, true);
       if (!raw) error = `Заявку №${orderId} не знайдено в SalesDrive`;
       else {
         keys = Object.keys(raw);
@@ -46,17 +48,6 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     } catch {}
   }
   const listIds = await listStatusIds(statuses);
-  let list: ReturnType<typeof parseOrder>[] = [];
-  let listError: string | null = null;
-  if (!q && listIds.length) {
-    try {
-      const raw = await fetchOrdersByStatusLive(listIds);
-      const opts = await fieldOptions();
-      list = raw.map((o) => parseOrder(o, opts)).sort((a, b) => b.time.localeCompare(a.time));
-    } catch (e) {
-      listError = `SalesDrive: ${e instanceof Error ? e.message : e}`;
-    }
-  }
   const stName = (id: number) => statuses.find((s) => s.id === id)?.name ?? `статус ${id}`;
   const suggested = info ? suggestTemplate(info) : null;
 
@@ -89,7 +80,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         <div className="panel">
           <div className="toolbar" style={{ marginTop: 0, flexWrap: "wrap" }}>
             <b>Заявки: {listIds.map(stName).join(", ") || "статус не вибрано"}</b>
-            <span className="small muted">({list.length}) — оновлюються з SalesDrive при кожному відкритті сторінки</span>
+            <span className="small muted">— оновлюються з SalesDrive при кожному відкритті сторінки; клік по заявці одразу відкриває шаблони</span>
             <span className="spacer" />
             {can(user, "settings") && statuses.length > 0 && (
               <form action={saveListStatuses} className="toolbar" style={{ margin: 0 }}>
@@ -104,48 +95,9 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
               </form>
             )}
           </div>
-          {listError && <div className="msg err">{listError}</div>}
-          {list.length === 0 && !listError ? (
-            <p className="muted">Заявок у цьому статусі немає.</p>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>№</th>
-                  <th>Дата</th>
-                  <th>Клієнт</th>
-                  <th className="num">Сума</th>
-                  <th>Оплата</th>
-                  <th>Доставка</th>
-                  <th>Звідки</th>
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <Link href={`/messages?order=${o.id}`}>
-                        <b>{o.id}</b>
-                      </Link>
-                      {o.extId && o.extId !== String(o.id) && <div className="small muted">зам. {o.extId}</div>}
-                    </td>
-                    <td className="small">{o.time.slice(0, 16)}</td>
-                    <td>
-                      <Link href={`/messages?order=${o.id}`}>{o.name || "—"}</Link>
-                      <div className="small muted">{o.phone}</div>
-                    </td>
-                    <td className="num">{o.total.toLocaleString("uk-UA")}</td>
-                    <td className="small">
-                      {o.payment || "—"}
-                      {o.cod > 0 && <div className="badge warn">накладений</div>}
-                    </td>
-                    <td className="small">{o.delivery}</td>
-                    <td className="small">{o.site || "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <Suspense fallback={<p className="muted">Завантажую заявки з SalesDrive…</p>}>
+            <LiveList statusIds={listIds} />
+          </Suspense>
         </div>
       )}
       {info && (
@@ -168,6 +120,44 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
           <MessageCards cards={cards} phone={info.phone} suggested={suggested} />
         </>
       )}
+    </>
+  );
+}
+
+/** Список заявок вантажиться окремо (сторінка відкривається одразу), шаблони для кожної заявки готуються тут же — відкриваються без нового запиту */
+async function LiveList({ statusIds }: { statusIds: number[] }) {
+  if (!statusIds.length) return <p className="muted">Виберіть статус, заявки якого показувати.</p>;
+  let rows: ListRow[] = [];
+  try {
+    const [raw, opts, tpls, shop] = await Promise.all([fetchOrdersByStatusLive(statusIds, true), fieldOptions(), loadTemplates(), loadShop()]);
+    rows = raw
+      .map((o) => parseOrder(o, opts))
+      .sort((a, b) => b.time.localeCompare(a.time))
+      .map((info) => ({
+        id: info.id,
+        extId: info.extId,
+        time: info.time,
+        name: info.name,
+        phone: info.phone,
+        total: info.total,
+        payment: info.payment,
+        cod: info.cod,
+        delivery: info.delivery,
+        ttn: info.ttn,
+        site: info.site,
+        cards: tpls.map((t) => ({ key: t.key, title: t.title, text: fill(t.text, info, shop) })),
+        suggested: suggestTemplate(info),
+      }));
+  } catch (e) {
+    return <div className="msg err">SalesDrive: {e instanceof Error ? e.message : String(e)}</div>;
+  }
+  if (!rows.length) return <p className="muted">Заявок у цьому статусі немає.</p>;
+  return (
+    <>
+      <div className="small muted" style={{ marginBottom: 6 }}>
+        Заявок: {rows.length}
+      </div>
+      <OrderList rows={rows} />
     </>
   );
 }
