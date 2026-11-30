@@ -44,7 +44,7 @@ async function sdGetList(params: Record<string, string>, fastFail = false) {
   } catch (e) {
     if (!/limit reached/i.test(String(e))) throw e;
     // на сторінці, яку відкриває людина, не чекаємо хвилину (інакше сторінка «не відкривається»)
-    if (fastFail) throw new Error("SalesDrive тимчасово обмежив запити (до 10 на хвилину) — оновіть сторінку за хвилину");
+    if (fastFail) throw new Error(`SalesDrive тимчасово обмежив запити — оновіть сторінку за хвилину (${String(e instanceof Error ? e.message : e).slice(0, 160)})`);
     await new Promise((r) => setTimeout(r, 61_000)); // ліміт уже вичерпано (напр. інший запит) — чекаємо хвилину
     return await sdGet("/api/order/list/", params);
   }
