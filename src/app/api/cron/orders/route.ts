@@ -13,10 +13,13 @@ export async function GET(req: Request) {
     return new Response("unauthorized", { status: 401 });
   }
   // Нові заявки в неробочий час → статус «Новий СМС» (автоSMS у SalesDrive)
+  // Добовий ліміт SalesDrive — 1000 запитів списку заявок: тому не кожні 2 хв, а рідше
+  const kyiv = new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Kyiv" }));
+  const minute = kyiv.getMinutes();
   let afterHours: unknown = null;
   try {
     const { afterHoursCfg, nowAfterHours, runAfterHours } = await import("@/lib/afterHours");
-    if ((await afterHoursCfg()).enabled && (await nowAfterHours())) afterHours = await runAfterHours();
+    if (minute % 6 < 2 && (await afterHoursCfg()).enabled && (await nowAfterHours())) afterHours = await runAfterHours();
   } catch (e) {
     afterHours = { error: e instanceof Error ? e.message : String(e) };
   }
@@ -24,7 +27,8 @@ export async function GET(req: Request) {
   let messages: unknown = null;
   try {
     const { refreshMessageOrders } = await import("@/lib/messages");
-    messages = await refreshMessageOrders();
+    // робочий час 8–21 — раз на 10 хв (між оновленнями заявки приходять вебхуком SalesDrive, якщо він налаштований)
+    if (kyiv.getHours() >= 8 && kyiv.getHours() < 21 && minute % 10 < 2) messages = await refreshMessageOrders();
   } catch (e) {
     messages = { error: e instanceof Error ? e.message : String(e) };
   }

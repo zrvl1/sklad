@@ -94,8 +94,13 @@ export async function runAfterHours(dryRun = false): Promise<{ checked: number; 
   const ageOf = (o: Record<string, unknown>) => Date.now() - new Date(String(o.orderTime).replace(" ", "T") + "+02:00").getTime();
   // Клієнт, якому за останні 18 год уже пішло SMS (його заявка вже в «Новий СМС»), вдруге SMS не отримує:
   // друга заявка лишається в «Новий» — менеджер побачить обидві зранку. Телефони ніде не зберігаються.
+  const hasCandidates = orders.some((o) => {
+    const t = orderKyiv(String(o.orderTime ?? ""));
+    return t && isAfterHours(cfg, t.day, t.min) && ageOf(o) <= 18 * 3600_000;
+  });
+  // другий запит (заявки в «Новий СМС») — лише коли є що переводити: бережемо добовий ліміт SalesDrive
   const smsPhones = new Set(
-    (await fetchOrdersByStatusLive([cfg.toStatusId])).filter((o) => ageOf(o) <= 18 * 3600_000).map(phoneOf).filter(Boolean)
+    hasCandidates ? (await fetchOrdersByStatusLive([cfg.toStatusId])).filter((o) => ageOf(o) <= 18 * 3600_000).map(phoneOf).filter(Boolean) : []
   );
   // старіші заявки першими — SMS отримує перша заявка клієнта
   orders.sort((a, b) => String(a.orderTime ?? "").localeCompare(String(b.orderTime ?? "")));

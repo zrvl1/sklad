@@ -15,7 +15,41 @@ export function ordersEnabled() {
 // (фонова синхронізація, крон, сторінки). Фоновим задачам — до 6 запитів за хвилину, сторінкам, які відкриває
 // людина, — до 9: так «Повідомлення клієнту» майже завжди мають вільні запити.
 const SLOT_KEY = "sdListLog";
+// SalesDrive також обмежує 1000 запитів списку за 24 години. Фонові задачі зупиняються на 600,
+// сторінки, які відкриває людина, можуть брати до 980.
+const DAY_KEY = "sdListDay";
+async function dayBudget(page: boolean): Promise<boolean> {
+  const hour = Math.floor(Date.now() / 3600_000);
+  let b: Record<string, number> = {};
+  try {
+    b = JSON.parse((await getSetting(DAY_KEY)) ?? "{}");
+  } catch {}
+  for (const k of Object.keys(b)) if (Number(k) <= hour - 24) delete b[k];
+  const used = Object.values(b).reduce((s, n) => s + n, 0);
+  if (used >= (page ? 980 : 600)) return false;
+  b[hour] = (b[hour] ?? 0) + 1;
+  await setSetting(DAY_KEY, JSON.stringify(b));
+  return true;
+}
+
+/** Скільки запитів списку заявок використано за останні 24 год (для підказок) */
+export async function sdListUsed24h(): Promise<number> {
+  const hour = Math.floor(Date.now() / 3600_000);
+  try {
+    const b = JSON.parse((await getSetting(DAY_KEY)) ?? "{}") as Record<string, number>;
+    return Object.entries(b)
+      .filter(([k]) => Number(k) > hour - 24)
+      .reduce((s, [, n]) => s + n, 0);
+  } catch {
+    return 0;
+  }
+}
+
 async function acquireListSlot(page: boolean): Promise<boolean> {
+  if (!(await dayBudget(page))) {
+    if (page) throw new Error("Добовий ліміт SalesDrive (1000 запитів списку заявок за 24 год) майже вичерпано — список оновиться через вебхук або пізніше");
+    throw new Error("Добовий ліміт SalesDrive: фонові запити списку заявок призупинено, щоб лишити запас для роботи");
+  }
   const cap = page ? 9 : 6;
   const deadline = Date.now() + (page ? 25_000 : 70_000);
   for (;;) {
