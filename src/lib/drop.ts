@@ -75,13 +75,9 @@ export function dropPrice(
     const step = roundTo > 0 ? roundTo : 1;
     return Math.ceil(want / step) * step;
   }
-  // від РРЦ: не нижче РРЦ і не дорожче ніж на 3% (умова постачальника) — округлення вгору зменшуємо, якщо воно виводить за межу
-  const max = base * 1.03;
-  for (const step of [roundTo > 0 ? roundTo : 1, 5, 1]) {
-    const p = Math.ceil(want / step) * step;
-    if (p <= max) return p;
-  }
-  return Math.ceil(base);
+  // від РРЦ: не нижче РРЦ (надбавка 0…3%), округлення вгору до roundTo грн дозволене
+  const step = roundTo > 0 ? roundTo : 1;
+  return Math.ceil(want / step) * step;
 }
 
 /** Дерево категорій постачальника з кількістю товарів (усього / в наявності) */
