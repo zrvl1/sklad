@@ -67,11 +67,21 @@ export function dropPrice(
   adjPct: number,
   roundTo: number
 ): number | null {
-  // priceType: rrp — у фіді РРЦ (adjPct — знижка/надбавка до неї), cost — закупівля (adjPct — націнка)
+  // priceType: rrp — у фіді РРЦ (adjPct — надбавка до неї), cost — закупівля (adjPct — націнка)
   const base = priceFromRrp(price, currency, rates, 1);
   if (!base || !priceType) return null;
-  const step = roundTo > 0 ? roundTo : 1;
-  return Math.ceil((base * (1 + adjPct / 100)) / step) * step;
+  const want = base * (1 + adjPct / 100);
+  if (priceType !== "rrp") {
+    const step = roundTo > 0 ? roundTo : 1;
+    return Math.ceil(want / step) * step;
+  }
+  // від РРЦ: не нижче РРЦ і не дорожче ніж на 3% (умова постачальника) — округлення вгору зменшуємо, якщо воно виводить за межу
+  const max = base * 1.03;
+  for (const step of [roundTo > 0 ? roundTo : 1, 5, 1]) {
+    const p = Math.ceil(want / step) * step;
+    if (p <= max) return p;
+  }
+  return Math.ceil(base);
 }
 
 /** Дерево категорій постачальника з кількістю товарів (усього / в наявності) */

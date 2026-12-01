@@ -70,7 +70,7 @@ export default async function DropPage({ searchParams }: { searchParams: Promise
             </select>
           </label>
           <label>
-            {sup?.feedPriceType === "cost" ? "Націнка до закупівлі, %" : "Коригування до РРЦ, % (0 — як у РРЦ, −5 — дешевше на 5%)"}
+            {sup?.feedPriceType === "cost" ? "Націнка до закупівлі, %" : "Надбавка до РРЦ, % (0…3: нижче РРЦ не можна; округлення вгору не виходить за +3%)"}
             <input name="adjPct" defaultValue={cfg.adjPct} inputMode="decimal" />
           </label>
           <label>

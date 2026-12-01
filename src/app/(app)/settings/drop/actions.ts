@@ -16,7 +16,9 @@ export async function saveDrop(formData: FormData) {
     return Number.isFinite(v) ? v : d;
   };
   c.supplierId = Number(formData.get("supplierId")) || null;
-  c.adjPct = Math.max(-50, Math.min(300, n("adjPct", 0)));
+  const sup = c.supplierId ? await (await import("@/lib/db")).db.supplier.findUnique({ where: { id: c.supplierId }, select: { feedPriceType: true } }) : null;
+  // від РРЦ: від 0 до +3% (нижче РРЦ продавати не можна); від закупівлі — націнка
+  c.adjPct = sup?.feedPriceType === "cost" ? Math.max(0, Math.min(300, n("adjPct", 30))) : Math.max(0, Math.min(3, n("adjPct", 0)));
   c.roundTo = Math.max(1, Math.round(n("roundTo", 10)));
   c.minPrice = Math.max(0, n("minPrice", 0));
   c.onlyAvailable = formData.get("onlyAvailable") === "on";
