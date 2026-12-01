@@ -4,6 +4,7 @@ import { MONEY_KINDS, type MoneyKind } from "@/lib/finance-consts";
 import { ensureStockSnapshot, monthSummary, stockSnapshot, stockValueNow } from "@/lib/finance";
 import { dateInput, dateUa, money } from "@/lib/util";
 import { deleteExpense, saveOpeningBalances } from "./actions";
+import { cachedStatuses } from "@/lib/orders";
 import { BAL_GROUPS, cashTotal, loadBalances, sumGroup, type BalGroup } from "@/lib/balances";
 import MoneyForm from "./MoneyForm";
 
@@ -26,6 +27,25 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
   const [stockStart, stockEndSnap, stockNow] = await Promise.all([stockSnapshot(month), stockSnapshot(next), month === cur ? stockValueNow() : null]);
   const stockEnd = stockNow ?? stockEndSnap;
   const [bal, balNext] = await Promise.all([loadBalances(month), loadBalances(next)]);
+  // Відкриті заявки зараз (з синхронізованих SalesDrive): без дати продажу, створені за 45 днів
+  const openOrders =
+    month === cur
+      ? await (async () => {
+          const [g, st] = await Promise.all([
+            db.sdOrder.groupBy({
+              by: ["statusId"],
+              where: { saleDate: null, orderTime: { gte: new Date(Date.now() - 45 * 864e5) } },
+              _count: { _all: true },
+              _sum: { amount: true },
+            }),
+            cachedStatuses(),
+          ]);
+          const name = new Map(st.map((x) => [x.id, x.name]));
+          return g
+            .map((r) => ({ name: name.get(r.statusId) ?? `статус ${r.statusId}`, n: r._count._all, sum: r._sum.amount ?? 0 }))
+            .sort((a, b) => b.n - a.n);
+        })()
+      : [];
   const [rows, usedRaw, s] = await Promise.all([
     db.expense.findMany({ where: { date: { gte: from, lt: to } }, orderBy: { date: "desc" }, include: { createdBy: { select: { name: true } } } }),
     db.expense.findMany({ distinct: ["kind", "category"], select: { kind: true, category: true } }),
@@ -290,6 +310,22 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
                 </div>
               );
             })}
+            {openOrders.length > 0 && (
+              <div className="small" style={{ marginBottom: 6 }}>
+                <b>Заявки зараз за статусами</b> <span className="muted">(з SalesDrive, створені за 45 днів, ще без дати продажу — перепишіть потрібні статуси в поле нижче)</span>
+                <table className="small">
+                  <tbody>
+                    {openOrders.map((o) => (
+                      <tr key={o.name}>
+                        <td>{o.name}</td>
+                        <td className="num">{o.n} шт</td>
+                        <td className="num">{money(o.sum)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <label className="small">
               Незакриті заявки в SalesDrive (статуси, кількість, сума)
               <textarea name="orders" defaultValue={bal?.orders ?? ""} rows={3} style={{ width: "100%" }} placeholder="напр. Нові 3 — 2 400; Відправлені 12 — 9 800; Повернення 1 — 650" />
