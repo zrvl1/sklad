@@ -221,6 +221,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <Link className="btn sm" href="/settings/redirects">
                     ↪ Редиректи 404
                   </Link>
+                  <Link className="btn sm" href="/settings/drop">
+                    🚚 Дроп-сайт (TATA)
+                  </Link>
                   <a className="btn sm" href="/api/export/brands" title="Бренди для імпорту в Horoshop (SalesDrive їх туди не передає)">
                     ⬇ Бренди для Horoshop (CSV)
                   </a>
