@@ -28,7 +28,7 @@ async function saveAndPush(productId: number, urls: string[]) {
 }
 
 /** Завантажити фото (браузер уже зменшив їх до ~1600 px JPEG) */
-export async function uploadPhotos(productId: number, formData: FormData) {
+export async function uploadPhotos(productId: number, formData: FormData, insertAt?: number) {
   const user = await requirePerm("products.edit");
   const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
   if (!files.length) return { error: "Оберіть фото" };
@@ -41,7 +41,9 @@ export async function uploadPhotos(productId: number, formData: FormData) {
     const img = await db.productImage.create({ data: { productId, mime: fixed.mime, data: fixed.buf } });
     added.push(ownImageUrl(img.id));
   }
-  const err = await saveAndPush(productId, [...productImages(p.images), ...added]);
+  const cur = productImages(p.images);
+  const at = insertAt !== undefined && insertAt >= 0 && insertAt <= cur.length ? insertAt : cur.length;
+  const err = await saveAndPush(productId, [...cur.slice(0, at), ...added, ...cur.slice(at)]);
   await logAction(user.id, "photos-add", "product", productId, { count: added.length });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");

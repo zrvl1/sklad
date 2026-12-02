@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { setPhotos, uploadPhotos } from "../photo-actions";
 import { shrink, squareProduct } from "@/lib/shrink";
+import DimensionEditor from "./DimensionEditor";
 
 export default function ProductPhotos({ productId, images, canEdit }: { productId: number; images: string[]; canEdit: boolean }) {
   const [list, setList] = useState(images);
@@ -12,6 +13,19 @@ export default function ProductPhotos({ productId, images, canEdit }: { productI
   // квадрат 1200×1200 на білому фоні (для сайтів і Google Покупок); вимкнути — для фото з розміткою чи схем
   const [square, setSquare] = useState(true);
   const [whiten, setWhiten] = useState(true);
+  const [marking, setMarking] = useState<string | null>(null);
+
+  // розмічене фото — додаємо другим (після головного)
+  const saveMarked = (f: File) =>
+    start(async () => {
+      setMarking(null);
+      setMsg("Зберігаю розмічене фото…");
+      const fd = new FormData();
+      fd.append("files", f);
+      const r = await uploadPhotos(productId, fd, 1);
+      if ("error" in r) return setMsg(r.error!);
+      location.reload();
+    });
 
   const save = (next: string[]) =>
     start(async () => {
@@ -79,6 +93,9 @@ export default function ProductPhotos({ productId, images, canEdit }: { productI
                 />
                 {canEdit && (
                   <div className="row" style={{ gap: 2, justifyContent: "center" }}>
+                    <button type="button" className="btn sm" title="Нанести розміри (створить нове фото)" disabled={pending} onClick={() => setMarking(u)}>
+                      📏
+                    </button>
                     {i > 0 && (
                       <button type="button" className="btn sm" title="Зробити головним" disabled={pending} onClick={() => save([u, ...list.filter((x) => x !== u)])}>
                         ★
@@ -101,6 +118,7 @@ export default function ProductPhotos({ productId, images, canEdit }: { productI
         </div>
       )}
       {msg && <p className="small muted" style={{ marginBottom: 0 }}>{msg}</p>}
+      {marking && <DimensionEditor src={marking} onSave={saveMarked} onClose={() => setMarking(null)} />}
     </div>
   );
 }
