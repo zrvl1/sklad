@@ -84,6 +84,19 @@ export async function fetchSksItems(): Promise<FeedItem[]> {
   };
   const j = await call("reqAllProducts");
   const products = (j.products ?? []) as SksProduct[];
+  // зразок сирих даних для діагностики (поля й формат цін)
+  try {
+    const { setSetting } = await import("./util");
+    await setSetting("sksSample", JSON.stringify({ at: new Date().toISOString(), keys: Object.keys(j), sample: products.slice(0, 3) }));
+  } catch {}
+  const num = (v: unknown) => {
+    const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : 0;
+  };
+  const priceOf = (p: SksProduct) => {
+    const r = p as unknown as Record<string, unknown>;
+    return num(r.priceUSD ?? r.priceUsd ?? r.price_usd ?? r.price);
+  };
   return products.map((p) => {
     const params: { name: string; value: string }[] = [];
     if (p.weight > 0) params.push({ name: "Вага, кг", value: String(p.weight) });
@@ -95,7 +108,7 @@ export async function fetchSksItems(): Promise<FeedItem[]> {
       code: String(p.article || p.productID),
       article: p.vendorCode || null,
       name: (p.productNameUA || p.productName || "").trim(),
-      price: Number(p.priceUSD) || 0,
+      price: priceOf(p),
       currency: "USD",
       available: Number(p.availability) > 0,
       category: pathOf(p.categoryID),
