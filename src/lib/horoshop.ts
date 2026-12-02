@@ -53,12 +53,20 @@ export async function hsSetImages(items: { article: string; urls: string[] }[]):
     const log = (res.log ?? []) as { article?: string; status?: string; message?: string; info?: { code?: number; message?: string }[] }[];
     for (const l of log) {
       const info = l.info ?? [];
-      // code 0 — оновлено; 23 — такий файл уже є (дублікат), це нормально
-      const bad = info.filter((x) => x.code !== 0 && x.code !== 23);
+      // code 0 — оновлено; решта здебільшого інформаційні («галерею очищено», «дублікат»); помилка — лише якщо немає «оновлено»
+      const updated = info.some((x) => x.code === 0);
+      const bad = updated ? [] : info;
       if (bad.length || (l.status && !/ok|warning/i.test(String(l.status)) && !info.length)) errors.push(`${l.article}: ${bad.map((x) => x.message).join("; ") || l.message || l.status}`);
       else ok++;
     }
     if (!log.length) ok += chunk.length;
   }
   return { ok, errors };
+}
+
+/** Перевірка: які фото зараз у товару в Хорошопі */
+export async function hsGetImages(article: string): Promise<unknown> {
+  const res = await call("catalog/export", { token: await token(), expr: { article }, limit: 1 });
+  const p = ((res.products ?? []) as Record<string, unknown>[])[0];
+  return p ? { article: p.article, images: p.images, gallery_common: p.gallery_common } : null;
 }
