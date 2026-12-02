@@ -221,6 +221,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <Link className="btn sm" href="/settings/redirects">
                     ↪ Редиректи 404
                   </Link>
+                  <a className="btn sm" href="/api/horoshop/push-photos" title="Фото, завантажені в «Склад», — у Хорошоп напряму (SalesDrive фото на сайт не передає)">
+                    🖼 Фото → Хорошоп
+                  </a>
                   <Link className="btn sm" href="/settings/drop">
                     🚚 Дроп-сайт (TATA)
                   </Link>

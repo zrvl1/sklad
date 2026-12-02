@@ -8,11 +8,27 @@ import { isSalesDriveConfigured, productToSd, sdUpdateProducts } from "@/lib/sal
 import { logAction } from "@/lib/util";
 import { enlargeIfSmall, imageSize, MIN_SIDE } from "@/lib/imageFix";
 import { robustGet } from "@/lib/robustFetch";
+import { hsSetImages, isHoroshopConfigured } from "@/lib/horoshop";
 
 async function saveAndPush(productId: number, urls: string[]) {
   const p = await db.product.update({ where: { id: productId }, data: { images: JSON.stringify(urls) } });
   if (!p.sdId || !isSalesDriveConfigured()) return null;
   await warmImages(urls);
+  // Хорошоп (crane-moto.com): SalesDrive фото на сайт не передає — відправляємо напряму
+  let hsErr: string | null = null;
+  if (isHoroshopConfigured()) {
+    try {
+      const r = await hsSetImages([{ article: p.sdId, urls }]);
+      if (r.errors.length) hsErr = `Хорошоп: ${r.errors.join("; ")}`;
+    } catch (e) {
+      hsErr = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const sdErr = await pushSd(p);
+  return [sdErr, hsErr].filter(Boolean).join(" · ") || null;
+}
+
+async function pushSd(p: Awaited<ReturnType<typeof db.product.update>>) {
   try {
     try {
       await sdUpdateProducts([productToSd(p, null, { withImages: true, withName: !p.syncedAt })]);
@@ -47,7 +63,7 @@ export async function uploadPhotos(productId: number, formData: FormData, insert
   await logAction(user.id, "photos-add", "product", productId, { count: added.length });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
-  return { ok: true, warn: err ? `Фото збережено, але SalesDrive відповів: ${err}` : null };
+  return { ok: true, warn: err ? `Фото збережено, але: ${err}` : null };
 }
 
 /** Порядок і склад фото: urls — новий список (перше — головне) */
@@ -64,7 +80,7 @@ export async function setPhotos(productId: number, urls: string[]) {
   await logAction(user.id, "photos-set", "product", productId, { count: next.length });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");
-  return { ok: true, warn: err ? `SalesDrive відповів: ${err}` : null };
+  return { ok: true, warn: err ? `Не все оновилось: ${err}` : null };
 }
 
 /**
