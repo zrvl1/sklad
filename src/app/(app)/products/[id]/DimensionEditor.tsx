@@ -13,7 +13,7 @@ export default function DimensionEditor({ src, onSave, onClose }: { src: string;
   const [marks, setMarks] = useState<Mark[]>([]);
   const [start, setStart] = useState<{ x: number; y: number } | null>(null);
   const [color, setColor] = useState("#1d4ed8");
-  const [font, setFont] = useState(46);
+  const [font, setFont] = useState(34);
 
   useEffect(() => {
     const i = new Image();
@@ -72,9 +72,10 @@ export default function DimensionEditor({ src, onSave, onClose }: { src: string;
             <option value="#ea580c">помаранчевий</option>
           </select>
           <select value={font} onChange={(e) => setFont(Number(e.target.value))} className="small">
-            <option value={36}>шрифт малий</option>
-            <option value={46}>шрифт середній</option>
-            <option value={60}>шрифт великий</option>
+            <option value={26}>шрифт дрібний</option>
+            <option value={34}>шрифт малий</option>
+            <option value={44}>шрифт середній</option>
+            <option value={56}>шрифт великий</option>
           </select>
           <button type="button" className="btn sm" disabled={!marks.length && !start} onClick={() => (start ? setStart(null) : setMarks(marks.slice(0, -1)))}>
             ↶ Скасувати
@@ -101,10 +102,10 @@ export default function DimensionEditor({ src, onSave, onClose }: { src: string;
 
 function drawMark(ctx: CanvasRenderingContext2D, m: Mark, color: string, font: number) {
   const ang = Math.atan2(m.y2 - m.y1, m.x2 - m.x1);
-  const head = 22;
+  const head = 18;
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 3;
   ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(m.x1, m.y1);
@@ -121,22 +122,28 @@ function drawMark(ctx: CanvasRenderingContext2D, m: Mark, color: string, font: n
     ctx.closePath();
     ctx.fill();
   }
-  // підпис посередині лінії, на білій плашці
+  // підпис збоку від лінії (над нею), з білою обводкою — лінія й стрілки лишаються видимими
   ctx.font = `bold ${font}px system-ui, -apple-system, Segoe UI, Arial, sans-serif`;
   const tw = ctx.measureText(m.text).width;
   const cx = (m.x1 + m.x2) / 2,
     cy = (m.y1 + m.y2) / 2;
-  const pad = font * 0.25;
-  const bx = Math.min(Math.max(cx - tw / 2 - pad, 4), S - tw - pad * 2 - 4);
-  const by = Math.min(Math.max(cy - font / 2 - pad, 4), S - font - pad * 2 - 4);
-  ctx.fillStyle = "rgba(255,255,255,.92)";
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(bx, by, tw + pad * 2, font + pad * 2, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = color;
+  // нормаль до лінії, повернута вгору (або вліво для вертикальних)
+  let nx = -Math.sin(ang),
+    ny = Math.cos(ang);
+  if (ny > 0 || (Math.abs(ny) < 0.2 && nx > 0)) {
+    nx = -nx;
+    ny = -ny;
+  }
+  const off = font * 0.75 + 6;
+  let tx = cx + nx * off - tw / 2;
+  let ty = cy + ny * off;
+  tx = Math.min(Math.max(tx, 6), S - tw - 6);
+  ty = Math.min(Math.max(ty, font / 2 + 6), S - font / 2 - 6);
   ctx.textBaseline = "middle";
-  ctx.fillText(m.text, bx + pad, by + pad + font / 2 + 2);
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(5, font / 6);
+  ctx.strokeStyle = "rgba(255,255,255,.95)";
+  ctx.strokeText(m.text, tx, ty);
+  ctx.fillStyle = color;
+  ctx.fillText(m.text, tx, ty);
 }

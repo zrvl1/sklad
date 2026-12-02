@@ -15,7 +15,7 @@ export type AfterHoursCfg = {
   start: string; // з цього часу робочий день (10:00)
 };
 
-export const DEFAULT_CFG: AfterHoursCfg = { enabled: false, fromStatusId: null, toStatusId: null, weekdayEnd: "17:30", weekendEnd: "16:00", start: "10:00" };
+export const DEFAULT_CFG: AfterHoursCfg = { enabled: false, fromStatusId: null, toStatusId: null, weekdayEnd: "17:30", weekendEnd: "16:00", start: "09:00" };
 
 export async function afterHoursCfg(): Promise<AfterHoursCfg> {
   try {

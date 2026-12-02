@@ -77,7 +77,7 @@ export default async function AfterHoursPage({ searchParams }: { searchParams: P
           </label>
           <label>
             Робочий день починається о
-            <input name="start" defaultValue={cfg.start} placeholder="10:00" />
+            <input name="start" defaultValue={cfg.start} placeholder="09:00" />
           </label>
         </div>
         <button className="btn primary" style={{ marginTop: 8 }}>
