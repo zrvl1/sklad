@@ -20,7 +20,8 @@ async function call(fn: string, body: Record<string, unknown>) {
     j = JSON.parse(text);
   } catch {}
   if (!r.ok || !j) throw new Error(`Horoshop ${fn}: HTTP ${r.status} ${text.slice(0, 200)}`);
-  if (j.status !== "OK") throw new Error(`Horoshop ${fn}: ${j.status} ${JSON.stringify(j.response ?? {}).slice(0, 300)}`);
+  // WARNING — частково з зауваженнями (напр., фото-дублікати), це не помилка
+  if (j.status !== "OK" && j.status !== "WARNING") throw new Error(`Horoshop ${fn}: ${j.status} ${JSON.stringify(j.response ?? {}).slice(0, 300)}`);
   return j.response ?? {};
 }
 
@@ -49,10 +50,13 @@ export async function hsSetImages(items: { article: string; urls: string[] }[]):
         images: it.urls.length ? { links: it.urls.map(withExt), override: true } : { removeAll: true },
       })),
     });
-    const log = (res.log ?? []) as { article?: string; status?: string; message?: string }[];
+    const log = (res.log ?? []) as { article?: string; status?: string; message?: string; info?: { code?: number; message?: string }[] }[];
     for (const l of log) {
-      if (String(l.status).toUpperCase() === "OK" || String(l.status) === "0") ok++;
-      else errors.push(`${l.article}: ${l.message ?? l.status}`);
+      const info = l.info ?? [];
+      // code 0 — оновлено; 23 — такий файл уже є (дублікат), це нормально
+      const bad = info.filter((x) => x.code !== 0 && x.code !== 23);
+      if (bad.length || (l.status && !/ok|warning/i.test(String(l.status)) && !info.length)) errors.push(`${l.article}: ${bad.map((x) => x.message).join("; ") || l.message || l.status}`);
+      else ok++;
     }
     if (!log.length) ok += chunk.length;
   }
