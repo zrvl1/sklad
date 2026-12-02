@@ -2,13 +2,16 @@
 
 import { useState, useTransition } from "react";
 import { setPhotos, uploadPhotos } from "../photo-actions";
-import { shrink } from "@/lib/shrink";
+import { shrink, squareProduct } from "@/lib/shrink";
 
 export default function ProductPhotos({ productId, images, canEdit }: { productId: number; images: string[]; canEdit: boolean }) {
   const [list, setList] = useState(images);
   const [big, setBig] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // квадрат 1200×1200 на білому фоні (для сайтів і Google Покупок); вимкнути — для фото з розміткою чи схем
+  const [square, setSquare] = useState(true);
+  const [whiten, setWhiten] = useState(true);
 
   const save = (next: string[]) =>
     start(async () => {
@@ -23,7 +26,7 @@ export default function ProductPhotos({ productId, images, canEdit }: { productI
     start(async () => {
       setMsg("Стискаю й завантажую…");
       const fd = new FormData();
-      for (const f of [...files].slice(0, 10)) fd.append("files", await shrink(f));
+      for (const f of [...files].slice(0, 10)) fd.append("files", square ? await squareProduct(f, { whiten }) : await shrink(f));
       const r = await uploadPhotos(productId, fd);
       setMsg("error" in r ? r.error! : (r.warn ?? "Фото додано й відправлено в SalesDrive"));
       // з попередженням SalesDrive не перезавантажуємо — інакше повідомлення зникне
@@ -40,6 +43,16 @@ export default function ProductPhotos({ productId, images, canEdit }: { productI
           <button type="button" className="btn sm" disabled={pending} onClick={() => save(list)} title="Ще раз відправити всі фото в SalesDrive">
             ⟳ Відправити в SalesDrive
           </button>
+        )}
+        {canEdit && (
+          <label className="small" title="Фото стане квадратом 1200×1200 на білому фоні, товар — по центру. Вимкніть для фото з розміткою, схем, скрінів.">
+            <input type="checkbox" checked={square} onChange={(e) => setSquare(e.target.checked)} /> квадрат 1200
+          </label>
+        )}
+        {canEdit && square && (
+          <label className="small" title="Сіруватий фон із фотобокса стане білим, світлі плями зникнуть">
+            <input type="checkbox" checked={whiten} onChange={(e) => setWhiten(e.target.checked)} /> освітлити фон
+          </label>
         )}
         {canEdit && (
           <label className="btn sm" style={{ cursor: "pointer" }}>
