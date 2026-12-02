@@ -51,7 +51,7 @@ export async function saveSupplierFeed(formData: FormData) {
   const id = Number(formData.get("id"));
   const path = `/suppliers/${id}`;
   const feedUrl = str(formData.get("feedUrl"));
-  if (feedUrl && !/^https?:\/\//i.test(feedUrl)) return back(path, "Посилання має починатися з http:// або https://", true);
+  if (feedUrl && !/^https?:\/\//i.test(feedUrl) && !/^sks-api/i.test(feedUrl)) return back(path, "Посилання має починатися з http:// або https:// (для SKS — sks-api)", true);
   const data = {
     name: str(formData.get("name")) ?? undefined,
     phone: str(formData.get("phone")),

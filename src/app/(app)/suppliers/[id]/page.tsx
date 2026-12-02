@@ -323,7 +323,7 @@ export default async function SupplierPage({ params, searchParams }: { params: P
           </label>
           <label>
             Посилання на XML (постійне)
-            <input name="feedUrl" defaultValue={s.feedUrl ?? ""} placeholder="https://…/price.xml" style={{ width: "100%" }} />
+            <input name="feedUrl" defaultValue={s.feedUrl ?? ""} placeholder="https://…/price.xml (для SKS — sks-api)" style={{ width: "100%" }} />
           </label>
           <label>
             Ціна &lt;price&gt; у фіді — це
