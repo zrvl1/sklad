@@ -2,9 +2,33 @@ import { db } from "./db";
 import { getSetting } from "./util";
 import { saleStatusFilter } from "./finance";
 
-/** Продажі за N днів, зведені на основні (фізичні) товари: продажі карток-комплектів × кількість у картці */
+/**
+ * Перерви в роботі магазину (не продавали): аналітика «за N днів» їх пропускає — рахує N робочих днів.
+ * Налаштування workPauses: JSON [{from:"YYYY-MM-DD", to:"YYYY-MM-DD"}].
+ */
+const DEFAULT_PAUSES = [{ from: "2026-09-01", to: "2026-11-20" }];
+export async function sinceWorkingDays(days: number): Promise<Date> {
+  let pauses = DEFAULT_PAUSES;
+  try {
+    const v = await getSetting("workPauses");
+    if (v) pauses = JSON.parse(v);
+  } catch {}
+  const iv = pauses
+    .map((p) => ({ a: new Date(p.from + "T00:00:00Z").getTime(), b: new Date(p.to + "T23:59:59Z").getTime() }))
+    .filter((p) => p.b > p.a)
+    .sort((x, y) => y.a - x.a);
+  let since = Date.now() - days * 86400_000;
+  // від найновішої перерви до найстарішої: на кожну перерву, що потрапила у вікно, відсуваємо початок назад на її тривалість у вікні
+  for (const p of iv) {
+    const overlap = Math.min(p.b, Date.now()) - Math.max(p.a, since);
+    if (overlap > 0) since -= overlap;
+  }
+  return new Date(since);
+}
+
+/** Продажі за N робочих днів (без перерв), зведені на основні (фізичні) товари: продажі карток-комплектів × кількість у картці */
 export async function salesByBase(days: number) {
-  const since = new Date(Date.now() - days * 86400_000);
+  const since = await sinceWorkingDays(days);
   const statusFilter = await saleStatusFilter();
   const lines = await db.sdOrderLine.findMany({
     where: { productId: { not: null }, order: { orderTime: { gte: since }, ...statusFilter } },

@@ -94,7 +94,7 @@ export async function buildInsights(): Promise<Insight[]> {
   const saleFilter = await saleStatusFilter();
   const saleIds: number[] = "statusId" in saleFilter ? (saleFilter.statusId as { in: number[] }).in : [];
   if (refusedIds.length && saleIds.length) {
-    const since = new Date(Date.now() - 90 * 86400_000);
+    const since = await (await import("./demand")).sinceWorkingDays(90);
     const lines = await db.sdOrderLine.findMany({
       where: { productId: { not: null }, order: { orderTime: { gte: since }, statusId: { in: [...refusedIds, ...saleIds] } } },
       select: { productId: true, order: { select: { statusId: true } }, product: { select: { baseProductId: true } } },
