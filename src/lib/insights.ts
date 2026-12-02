@@ -99,14 +99,22 @@ export async function buildInsights(): Promise<Insight[]> {
     const since = await (await import("./demand")).sinceWorkingDays(90);
     const lines = await db.sdOrderLine.findMany({
       where: { productId: { not: null }, order: { orderTime: { gte: since }, statusId: { in: [...refusedIds, ...saleIds] } } },
-      select: { productId: true, order: { select: { statusId: true } }, product: { select: { baseProductId: true } } },
+      select: { productId: true, order: { select: { statusId: true, ttns: { select: { ttn: true }, take: 1 } } }, product: { select: { baseProductId: true } } },
     });
+    // відмова/повернення рахується, лише якщо посилку відправляли (є ТТН): без ТТН — дублікат, тест чи скасування,
+    // які раніше теж ставили в «Відмова»/«Повернення»
+    let skippedNoTtn = 0;
     const stat = new Map<number, { sold: number; refused: number }>();
     for (const l of lines) {
       const id = l.product?.baseProductId ?? l.productId!;
       const s = stat.get(id) ?? { sold: 0, refused: 0 };
-      if (refusedIds.includes(l.order.statusId)) s.refused++;
-      else s.sold++;
+      if (refusedIds.includes(l.order.statusId)) {
+        if (!l.order.ttns.length) {
+          skippedNoTtn++;
+          continue;
+        }
+        s.refused++;
+      } else s.sold++;
       stat.set(id, s);
     }
     const bad = [...stat.entries()]
@@ -119,7 +127,7 @@ export async function buildInsights(): Promise<Insight[]> {
         level: "mid",
         area: "Відмови",
         title: `Часто відмовляються: ${bad.length} товарів`,
-        detail: `За 90 робочих днів у цих товарів 30%+ відмов (загалом по магазину ${totalAll ? Math.round((totalRef / totalAll) * 100) : 0}%). Відмовами рахуються статуси: ${refusedSt.map((x) => `«${x.name}»`).join(", ")}; дублікати, тестові й скасовані — ні. Типові причини: не підійшла сумісність, фото не збігається з тим, що приїхало, клієнт знайшов дешевше. Перевірте опис, фото й сумісність; менеджер має записувати причину відмови.`,
+        detail: `За 90 робочих днів у цих товарів 30%+ відмов (загалом по магазину ${totalAll ? Math.round((totalRef / totalAll) * 100) : 0}%). Відмовами рахуються статуси ${refusedSt.map((x) => `«${x.name}»`).join(", ")}, і лише відправлені заявки (з ТТН); без ТТН — дублікати, тестові, скасовані — не рахуються (пропущено ${skippedNoTtn} рядків). Типові причини: не підійшла сумісність, фото не збігається з тим, що приїхало, клієнт знайшов дешевше. Перевірте опис, фото й сумісність; менеджер має записувати причину відмови.`,
         items: bad.slice(0, 10).map(([id, s]) => {
           const p = byId.get(id);
           return { label: `${p ? ua(p) : `#${id}`} — ${s.refused} відмов з ${s.sold + s.refused}`, href: `/products/${id}` };
