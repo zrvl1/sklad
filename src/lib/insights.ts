@@ -88,9 +88,11 @@ export async function buildInsights(): Promise<Insight[]> {
 
   // ── Відмови ──
   const statusesRaw = await db.setting.findUnique({ where: { key: "sdStatuses" } });
-  const refusedIds = statusesRaw?.value
-    ? (JSON.parse(statusesRaw.value) as { id: number; name: string }[]).filter((s) => /відмов|поверн/i.test(s.name)).map((s) => s.id)
-    : [];
+  const allStatuses: { id: number; name: string }[] = statusesRaw?.value ? JSON.parse(statusesRaw.value) : [];
+  // службові статуси — не продаж і не відмова клієнта: дублікати, тестові, скасовані, не додзвонились
+  const serviceRe = /дублік|дублик|тест|скасов|отмен|не вдалося|не удалось|спам|помилк/i;
+  const refusedSt = allStatuses.filter((s) => /відмов|поверн|отказ|возврат/i.test(s.name) && !serviceRe.test(s.name));
+  const refusedIds = refusedSt.map((s) => s.id);
   const saleFilter = await saleStatusFilter();
   const saleIds: number[] = "statusId" in saleFilter ? (saleFilter.statusId as { in: number[] }).in : [];
   if (refusedIds.length && saleIds.length) {
@@ -117,7 +119,7 @@ export async function buildInsights(): Promise<Insight[]> {
         level: "mid",
         area: "Відмови",
         title: `Часто відмовляються: ${bad.length} товарів`,
-        detail: `За 90 днів у цих товарів 30%+ відмов (загалом по магазину ${totalAll ? Math.round((totalRef / totalAll) * 100) : 0}%). Типові причини: не підійшла сумісність, фото не збігається з тим, що приїхало, клієнт знайшов дешевше. Перевірте опис, фото й сумісність; менеджер має записувати причину відмови.`,
+        detail: `За 90 робочих днів у цих товарів 30%+ відмов (загалом по магазину ${totalAll ? Math.round((totalRef / totalAll) * 100) : 0}%). Відмовами рахуються статуси: ${refusedSt.map((x) => `«${x.name}»`).join(", ")}; дублікати, тестові й скасовані — ні. Типові причини: не підійшла сумісність, фото не збігається з тим, що приїхало, клієнт знайшов дешевше. Перевірте опис, фото й сумісність; менеджер має записувати причину відмови.`,
         items: bad.slice(0, 10).map(([id, s]) => {
           const p = byId.get(id);
           return { label: `${p ? ua(p) : `#${id}`} — ${s.refused} відмов з ${s.sold + s.refused}`, href: `/products/${id}` };
@@ -132,8 +134,8 @@ export async function buildInsights(): Promise<Insight[]> {
   const [spend, mOrders] = await Promise.all([
     db.expense.findMany({ where: { kind: "expense", date: { gte: mFrom, lt: mTo }, category: { contains: "Реклама" } }, select: { category: true, amount: true } }),
     db.sdOrder.findMany({
-      where: { orderTime: { gte: mFrom, lt: mTo }, ...(saleIds.length ? { statusId: { in: saleIds } } : {}) },
-      select: { amount: true, costAmount: true, commission: true, utmCampaign: true },
+      where: { orderTime: { gte: mFrom, lt: mTo } },
+      select: { amount: true, costAmount: true, commission: true, utmCampaign: true, statusId: true },
     }),
   ]);
   const monthName = mFrom.toLocaleString("uk-UA", { month: "long", year: "numeric" });
@@ -150,17 +152,29 @@ export async function buildInsights(): Promise<Insight[]> {
     const camp = e.category.split("—")[1]?.trim();
     if (camp) byCamp.set(camp, (byCamp.get(camp) ?? 0) + e.amount);
   }
+  const serviceIds = new Set(allStatuses.filter((x) => serviceRe.test(x.name)).map((x) => x.id));
   for (const [camp, sum] of byCamp) {
-    const profit = mOrders
-      .filter((o) => o.utmCampaign && o.utmCampaign.toLowerCase().includes(camp.toLowerCase()))
-      .reduce((s, o) => s + o.amount - o.costAmount - o.commission, 0);
+    const mine = mOrders.filter((o) => o.utmCampaign && o.utmCampaign.toLowerCase().includes(camp.toLowerCase()));
+    const gp = (o: (typeof mine)[number]) => o.amount - o.costAmount - o.commission;
+    const profit = mine.filter((o) => saleIds.includes(o.statusId)).reduce((t, o) => t + gp(o), 0);
+    // ще в дорозі / в роботі (не продаж, не відмова, не дублікат/тест)
+    const pendingOrders = mine.filter((o) => !saleIds.includes(o.statusId) && !refusedIds.includes(o.statusId) && !serviceIds.has(o.statusId));
+    const pending = pendingOrders.reduce((t, o) => t + gp(o), 0);
     const ratio = sum > 0 ? profit / sum : 0;
-    if (ratio < 1)
+    if (ratio < 1 && sum > 0 && (profit + pending) / sum >= 1)
+      out.push({
+        level: "low",
+        area: "Реклама",
+        title: `Кампанія ${camp}: ще чекаємо отримання замовлень за ${monthName}`,
+        detail: `Витрати ${Math.round(sum)} грн, уже продано на ${Math.round(profit)} грн валового прибутку, ще ${pendingOrders.length} замовл. у дорозі/в роботі на ${Math.round(pending)} грн. Якщо їх заберуть — кампанія окупиться (${((profit + pending) / sum).toFixed(1)} грн на 1 грн).`,
+        href: "/reports/channels",
+      });
+    else if (ratio < 1)
       out.push({
         level: "high",
         area: "Реклама",
         title: `Кампанія ${camp} у мінусі за ${monthName}`,
-        detail: `Витрати ${Math.round(sum)} грн, валовий прибуток із її замовлень ${Math.round(profit)} грн. Перевірте пошукові запити (мінус-слова), товари з низькою маржею в кампанії, відхилені товари в Merchant Center. Якщо 2 тижні без покращення — зменшіть бюджет.`,
+        detail: `Витрати ${Math.round(sum)} грн, валовий прибуток із проданих замовлень ${Math.round(profit)} грн${pendingOrders.length ? ` (+ ще ${pendingOrders.length} у дорозі на ${Math.round(pending)} грн)` : ""}. Перевірте пошукові запити (мінус-слова), товари з низькою маржею в кампанії, відхилені товари в Merchant Center. Якщо 2 тижні без покращення — зменшіть бюджет.`,
         href: "/reports/channels",
       });
     else if (ratio < 1.5)
