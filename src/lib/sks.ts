@@ -10,7 +10,7 @@ function kyivNow() {
   return p.replace("T", " ").slice(0, 16); // YYYY-MM-DD HH:mm
 }
 
-async function call(typeRequest: string, extra: Record<string, string> = {}) {
+export async function sksCall(typeRequest: string, extra: Record<string, string> = {}) {
   const clientID = process.env.SKS_CLIENT_ID ?? "";
   const password = process.env.SKS_PASSWORD ?? "";
   if (!clientID || !password) throw new Error("SKS: не задано SKS_CLIENT_ID / SKS_PASSWORD у Vercel");
@@ -59,7 +59,7 @@ async function categories(): Promise<SksCat[]> {
   // у документації назва запиту з кириличною «С» — пробуємо обидва варіанти
   for (const t of ["reqCategories", "reqСategories"]) {
     try {
-      const j = await call(t);
+      const j = await sksCall(t);
       const list = (j.categories ?? j["сategories"] ?? []) as SksCat[];
       if (list.length) return list;
     } catch (e) {
@@ -82,7 +82,7 @@ export async function fetchSksItems(): Promise<FeedItem[]> {
     }
     return parts.length ? parts.join(" › ") : null;
   };
-  const j = await call("reqAllProducts");
+  const j = await sksCall("reqAllProducts");
   const products = (j.products ?? []) as SksProduct[];
   // зразок сирих даних для діагностики (поля й формат цін)
   try {
