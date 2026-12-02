@@ -14,8 +14,12 @@ async function call(fn: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(60_000),
   });
-  const j = (await r.json().catch(() => null)) as { status?: string; response?: Record<string, unknown> } | null;
-  if (!r.ok || !j) throw new Error(`Horoshop ${fn}: HTTP ${r.status}`);
+  const text = await r.text();
+  let j: { status?: string; response?: Record<string, unknown> } | null = null;
+  try {
+    j = JSON.parse(text);
+  } catch {}
+  if (!r.ok || !j) throw new Error(`Horoshop ${fn}: HTTP ${r.status} ${text.slice(0, 200)}`);
   if (j.status !== "OK") throw new Error(`Horoshop ${fn}: ${j.status} ${JSON.stringify(j.response ?? {}).slice(0, 300)}`);
   return j.response ?? {};
 }

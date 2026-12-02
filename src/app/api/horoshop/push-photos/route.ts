@@ -13,6 +13,10 @@ export async function GET() {
   if (!isHoroshopConfigured()) return Response.json({ error: "Не задано HOROSHOP_LOGIN / HOROSHOP_PASSWORD у Vercel" }, { status: 400 });
   const prods = await db.product.findMany({ where: { sdId: { not: null }, images: { contains: "/img/" }, deletedAt: null }, select: { sdId: true, images: true } });
   const items = prods.map((p) => ({ article: p.sdId!, urls: productImages(p.images) })).filter((i) => i.urls.length);
-  const r = await hsSetImages(items);
-  return Response.json({ products: items.length, ok: r.ok, errors: r.errors.slice(0, 50) });
+  try {
+    const r = await hsSetImages(items);
+    return Response.json({ products: items.length, ok: r.ok, errors: r.errors.slice(0, 50) });
+  } catch (e) {
+    return Response.json({ products: items.length, error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+  }
 }
