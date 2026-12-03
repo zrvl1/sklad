@@ -46,11 +46,13 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
             .sort((a, b) => b.n - a.n);
         })()
       : [];
-  const [rows, usedRaw, s] = await Promise.all([
+  const [rows, usedRaw, s, accRaw] = await Promise.all([
     db.expense.findMany({ where: { date: { gte: from, lt: to } }, orderBy: { date: "desc" }, include: { createdBy: { select: { name: true } } } }),
     db.expense.findMany({ distinct: ["kind", "category"], select: { kind: true, category: true } }),
     monthSummary(from, to),
+    db.expense.findMany({ distinct: ["account"], where: { account: { not: null } }, select: { account: true } }),
   ]);
+  const accounts = accRaw.map((a) => a.account as string);
   const used: Record<string, string[]> = {};
   for (const u of usedRaw) (used[u.kind] ??= []).push(u.category);
   const byCat = new Map<string, number>();
@@ -339,7 +341,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
         </details>
       </div>
 
-      <MoneyForm defDate={defDate} defKind={defKind} used={used} />
+      <MoneyForm defDate={defDate} defKind={defKind} used={used} accounts={accounts} />
       <p className="muted small">
         Рекламу вносьте за фактом <b>витраченого</b> (статистика Google Ads, Prom), а не поповнення балансу. Закупівлі товару сюди не вносьте — вони
         беруться з приходів.
@@ -380,8 +382,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
                   <td>{dateUa(r.date)}</td>
                   <td className="small">{k.title}</td>
                   <td>{r.category}</td>
-                  <td className="num" style={{ color: k.sign > 0 ? "var(--ok)" : undefined }}>
-                    {k.sign > 0 ? "+" : "−"}
+                  <td className="num" style={{ color: k.sign > 0 ? "var(--ok)" : k.sign === 0 ? "var(--muted)" : undefined }}>
+                    {k.sign > 0 ? "+" : k.sign < 0 ? "−" : "⇄ "}
                     {money(r.amount)}
                   </td>
                   <td className="small">{r.account}</td>

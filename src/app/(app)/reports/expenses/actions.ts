@@ -20,7 +20,7 @@ export async function addExpense(formData: FormData) {
   const date = str(formData.get("date"));
   if (!category || !date || !(amount > 0) || amount > 100_000_000) back(`err=${encodeURIComponent("Вкажіть дату, статтю і суму більше 0")}`);
   const k = String(formData.get("kind") ?? "expense");
-  const kind = ["expense", "owner", "invest", "income"].includes(k) ? k : "expense";
+  const kind = ["expense", "owner", "invest", "income", "transfer"].includes(k) ? k : "expense";
   const e = await db.expense.create({
     data: {
       kind,
