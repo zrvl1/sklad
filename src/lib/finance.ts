@@ -123,7 +123,8 @@ export async function inflowsByAccount(from: Date, to: Date, withTransit: boolea
   const [sold, transit] = await Promise.all([
     db.sdOrder.groupBy({
       by: ["payMethod"],
-      where: { orderTime: { gte: from, lt: to }, ...statusFilter },
+      // гроші приходять, коли посилку отримали: за датою продажу (якщо її немає — за датою заявки)
+      where: { ...statusFilter, OR: [{ saleDate: { gte: from, lt: to } }, { saleDate: null, orderTime: { gte: from, lt: to } }] },
       _sum: { amount: true, commission: true },
       _count: { _all: true },
     }),

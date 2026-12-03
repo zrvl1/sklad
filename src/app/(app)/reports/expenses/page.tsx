@@ -228,7 +228,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
             <thead>
               <tr>
                 <th>Куди приходять гроші</th>
-                <th className="num">Продано за місяць</th>
+                <th className="num">Отримано за місяць</th>
                 <th className="num">Сума заявок</th>
                 <th className="num">Комісія Prom</th>
                 {month === cur && <th className="num">Ще в дорозі</th>}
