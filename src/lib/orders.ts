@@ -248,8 +248,11 @@ async function fetchOrderPages(filter: Record<string, string>, firstPage: number
   let saved = 0;
   let keysSaved = false;
   let fetched = 0;
+  const { nameFromOptions } = await import("./messages");
   do {
     const r = await sdGetList({ ...filter, limit: "100", page: String(page) });
+    await rememberFieldOptions(r?.meta);
+    const opts = await fieldOptions();
     fetched++;
     pageCount = Number(r.pagination?.pageCount) || 1;
     for (const o of (r.data ?? []) as Record<string, unknown>[]) {
@@ -276,6 +279,10 @@ async function fetchOrderPages(filter: Record<string, string>, firstPage: number
         orderTime: parseTime(o.orderTime) ?? new Date(),
         updateAt: parseTime(o.updateAt),
         statusId: numOr0(o.statusId),
+        payMethod: (() => {
+          const v = scalar(o.payment_method ?? o.paymentMethod);
+          return v ? nameFromOptions(opts, ["payment_method", "paymentMethod"], v).slice(0, 80) : null;
+        })(),
         amount: numOr0(o.paymentAmount),
         costAmount: numOr0(o.costPriceAmount),
         profit: numOr0(o.profitAmount),

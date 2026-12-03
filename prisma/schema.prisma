@@ -385,6 +385,7 @@ model SdOrder {
   utmMedium   String?
   utmCampaign String?
   saleDate    DateTime?     // дата продажу (отримання посилки)
+  payMethod   String?       // спосіб оплати з SalesDrive (назва з довідника): Накладений платіж, Пром-оплата, mono…
   lines       SdOrderLine[]
   ttns        OrderTtn[]
   pack        OrderPack?

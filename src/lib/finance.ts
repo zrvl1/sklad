@@ -99,3 +99,61 @@ export async function stockSnapshot(month: string) {
   const raw = await getSetting(`stockValue:${month}`);
   return raw ? (JSON.parse(raw) as { at: string; value: number; qty: number; noCost: number }) : null;
 }
+
+/** Куди приходять гроші за заявку — за способом оплати з SalesDrive */
+export function payAccount(method: string | null | undefined): string {
+  const m = (method ?? "").toLowerCase();
+  if (!m) return "Спосіб оплати не вказано";
+  if (/наклад|післяплат|при отрим|cod|novapay|нова ?пошт/.test(m)) return "NovaPay (післяплата)";
+  if (/пром|prom/.test(m)) return "Картка (Пром-оплата)";
+  if (/mono|моно|plata/.test(m)) return "Рахунок Моно (mono оплата)";
+  return `Інше: ${method}`;
+}
+
+export type Inflow = { account: string; methods: string[]; sold: number; soldSum: number; commission: number; transit: number; transitSum: number };
+
+/**
+ * Надходження за місяць по рахунках: продані заявки (як у «Прибутку») за способом оплати
+ * і ті, що ще в дорозі (відправлені, без дати продажу, за 45 днів).
+ */
+export async function inflowsByAccount(from: Date, to: Date, withTransit: boolean): Promise<Inflow[]> {
+  const statusFilter = await saleStatusFilter();
+  const statuses = await cachedStatuses();
+  const sentIds = statuses.filter((s) => /відправ|дороз|прибув|відділен|отрима/i.test(s.name) && !/прода[нж]|відмов|поверн/i.test(s.name)).map((s) => s.id);
+  const [sold, transit] = await Promise.all([
+    db.sdOrder.groupBy({
+      by: ["payMethod"],
+      where: { orderTime: { gte: from, lt: to }, ...statusFilter },
+      _sum: { amount: true, commission: true },
+      _count: { _all: true },
+    }),
+    withTransit && sentIds.length
+      ? db.sdOrder.groupBy({
+          by: ["payMethod"],
+          where: { saleDate: null, statusId: { in: sentIds }, orderTime: { gte: new Date(Date.now() - 45 * 864e5) } },
+          _sum: { amount: true },
+          _count: { _all: true },
+        })
+      : Promise.resolve([] as { payMethod: string | null; _sum: { amount: number | null }; _count: { _all: number } }[]),
+  ]);
+  const m = new Map<string, Inflow>();
+  const get = (method: string | null) => {
+    const account = payAccount(method);
+    let v = m.get(account);
+    if (!v) m.set(account, (v = { account, methods: [], sold: 0, soldSum: 0, commission: 0, transit: 0, transitSum: 0 }));
+    if (method && !v.methods.includes(method)) v.methods.push(method);
+    return v;
+  };
+  for (const r of sold) {
+    const v = get(r.payMethod);
+    v.sold += r._count._all;
+    v.soldSum += r._sum.amount ?? 0;
+    v.commission += r._sum.commission ?? 0;
+  }
+  for (const r of transit) {
+    const v = get(r.payMethod);
+    v.transit += r._count._all;
+    v.transitSum += r._sum.amount ?? 0;
+  }
+  return [...m.values()].sort((a, b) => b.soldSum + b.transitSum - (a.soldSum + a.transitSum));
+}

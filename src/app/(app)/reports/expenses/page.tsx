@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { MONEY_KINDS, type MoneyKind } from "@/lib/finance-consts";
-import { ensureStockSnapshot, monthSummary, stockSnapshot, stockValueNow } from "@/lib/finance";
+import { ensureStockSnapshot, inflowsByAccount, monthSummary, stockSnapshot, stockValueNow } from "@/lib/finance";
 import { dateInput, dateUa, money } from "@/lib/util";
 import { deleteExpense, saveOpeningBalances } from "./actions";
 import { cachedStatuses } from "@/lib/orders";
@@ -46,11 +46,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
             .sort((a, b) => b.n - a.n);
         })()
       : [];
-  const [rows, usedRaw, s, accRaw] = await Promise.all([
+  const [rows, usedRaw, s, accRaw, inflows] = await Promise.all([
     db.expense.findMany({ where: { date: { gte: from, lt: to } }, orderBy: { date: "desc" }, include: { createdBy: { select: { name: true } } } }),
     db.expense.findMany({ distinct: ["kind", "category"], select: { kind: true, category: true } }),
     monthSummary(from, to),
     db.expense.findMany({ distinct: ["account"], where: { account: { not: null } }, select: { account: true } }),
+    inflowsByAccount(from, to, month === cur),
   ]);
   const accounts = accRaw.map((a) => a.account as string);
   const used: Record<string, string[]> = {};
@@ -218,6 +219,53 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
         </div>
       </div>
 
+
+      {inflows.length > 0 && (
+        <div className="panel" id="inflows">
+          <h2 style={{ marginTop: 0 }}>Надходження по рахунках</h2>
+          <table className="small">
+            <thead>
+              <tr>
+                <th>Куди приходять гроші</th>
+                <th className="num">Продано за місяць</th>
+                <th className="num">Сума заявок</th>
+                <th className="num">Комісія Prom</th>
+                {month === cur && <th className="num">Ще в дорозі</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {inflows.map((f) => (
+                <tr key={f.account}>
+                  <td>
+                    <b>{f.account}</b>
+                    {f.methods.length > 0 && <div className="muted">{f.methods.join(", ")}</div>}
+                  </td>
+                  <td className="num">{f.sold}</td>
+                  <td className="num">
+                    <b>{money(f.soldSum)}</b>
+                  </td>
+                  <td className="num">{f.commission ? money(f.commission) : "—"}</td>
+                  {month === cur && (
+                    <td className="num">
+                      {f.transit ? (
+                        <>
+                          {money(f.transitSum)} <span className="muted">({f.transit})</span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted small">
+            Спосіб оплати береться із заявки в SalesDrive. Звіряйте з випискою: NovaPay (післяплата), картка (Пром-оплата), рахунок Моно. Сервіси віднімають
+            свої комісії, тож на рахунок приходить трохи менше. Рядок «не вказано» — заявки, де в SalesDrive не вибрано спосіб оплати.
+          </p>
+        </div>
+      )}
 
       <div className="panel" id="bal">
         <h2 style={{ marginTop: 0 }}>Залишки на 1 число</h2>
