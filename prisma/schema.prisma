@@ -78,6 +78,7 @@ model SupplierItem {
   price      Float    @default(0)
   currency   String   @default("UAH")
   available  Boolean  @default(true)
+  qty        Float?   // залишок у постачальника, якщо фід його дає (SKS)
   category   String?
   brand      String?
   description String?

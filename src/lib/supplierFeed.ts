@@ -33,6 +33,7 @@ export type FeedItem = {
   price: number;
   currency: string;
   available: boolean;
+  qty?: number | null;
   category: string | null;
   brand: string | null;
   description: string | null;
@@ -159,7 +160,7 @@ export async function refreshSupplierFeed(supplierId: number) {
   // великі фіди: нові — пачками, наявні — лише ті, що змінилися (інакше Vercel не встигне)
   type Row = { id: number; code: string } & Record<string, unknown>;
   const sig = (d: Record<string, unknown>) =>
-    JSON.stringify([d.article, d.name, d.price, d.currency, d.available, d.category, d.brand, d.description, d.params, d.pictures]);
+    JSON.stringify([d.article, d.name, d.price, d.currency, d.available, d.qty ?? null, d.category, d.brand, d.description, d.params, d.pictures]);
   const existing = new Map<string, { id: number; sig: string }>(
     ((await db.supplierItem.findMany({ where: { supplierId } })) as Row[]).map((i) => [i.code, { id: i.id, sig: sig(i) }])
   );
@@ -175,6 +176,7 @@ export async function refreshSupplierFeed(supplierId: number) {
       price: it.price,
       currency: it.currency,
       available: it.available,
+      qty: it.qty ?? null,
       category: it.category,
       brand: it.brand,
       description: it.description,

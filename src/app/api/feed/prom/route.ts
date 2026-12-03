@@ -29,8 +29,19 @@ export async function GET(req: Request) {
 
   const products = await db.product.findMany({
     where: { deletedAt: null, sdId: { not: null } },
-    select: { id: true, sdId: true, keywords: true, keywordsUa: true },
+    select: { id: true, sdId: true, keywords: true, keywordsUa: true, supplierId: true, stocks: { select: { qty: true } } },
   });
+
+  // Товари постачальників «лише для сайту» (SKS: під замовлення) на Prom не йдуть — там ліміт тарифу.
+  // Якщо товар уже є на нашому складі (залишок > 0), він лишається у фіді.
+  const siteOnly = new Set(
+    (await db.supplier.findMany({ where: { feedUrl: { startsWith: "sks-api" } }, select: { id: true } })).map((x) => x.id),
+  );
+  const skip = new Set(
+    products
+      .filter((p) => p.supplierId && siteOnly.has(p.supplierId) && !p.stocks.some((s) => s.qty > 0))
+      .map((p) => p.sdId as string),
+  );
 
   // перекласти відсутні (порціями, щоб фід не чекав довго)
   const need = products.filter((p) => p.keywords?.trim() && !p.keywordsUa?.trim()).slice(0, 100);
@@ -58,7 +69,12 @@ export async function GET(req: Request) {
   for (const p of products) if (p.keywordsUa?.trim()) ua.set(p.sdId as string, p.keywordsUa.trim());
 
   let added = 0;
+  let skipped = 0;
   const out = xml.replace(/<offer\b[^>]*\bid="([^"]+)"[^>]*>[\s\S]*?<\/offer>/g, (offer, id: string) => {
+    if (skip.has(id)) {
+      skipped++;
+      return "";
+    }
     const kw = ua.get(id);
     if (!kw) return offer;
     added++;
@@ -69,6 +85,6 @@ export async function GET(req: Request) {
   });
 
   return new Response(out, {
-    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", "X-Keywords-Ua": String(added) },
+    headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "no-store", "X-Keywords-Ua": String(added), "X-Site-Only-Skipped": String(skipped) },
   });
 }

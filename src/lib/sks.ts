@@ -126,6 +126,7 @@ export async function fetchSksItems(): Promise<FeedItem[]> {
       currency: "USD",
       // без ціни (0 USD) не продаємо — вважаємо відсутнім
       available: num(p.availability) > 0 && priceOf(p) > 0,
+      qty: num(p.availability),
       category: pathOf(p.categoryID),
       brand: (p.brandUA || p.brand || "").trim() || null,
       description: null,

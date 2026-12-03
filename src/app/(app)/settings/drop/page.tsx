@@ -33,6 +33,11 @@ export default async function DropPage({ searchParams }: { searchParams: Promise
         доставку та гарантію. Horoshop оновлює ціни й наявність сам за посиланням. Товари на Crane-Moto це не змінює.
       </p>
 
+      <p>
+        <Link className="btn sm" href="/settings/drop/sks">
+          + Другий постачальник (SKS): {cfg.extra.supplierId ? `${cfg.extra.cats.length} категорій` : "вимкнено"}
+        </Link>
+      </p>
       <div className="stats">
         <div className="stat">
           Товарів у фіді дроп-сайту<b>{items.length}</b>

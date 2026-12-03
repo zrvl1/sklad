@@ -15,6 +15,20 @@ export type DropCfg = {
   shopUrl: string;
   footerUa: string; // доставка, графік, гарантія — у кінці кожного опису
   footerRu: string;
+  extra: DropSrc2; // другий постачальник на тому ж сайті (SKS): товар їде через наш склад
+};
+
+/** Другий постачальник дроп-сайту: у фіді закупівля, ціна = закупівля × курс × (1 + націнка за діапазоном) + доставка до нас */
+export type DropSrc2 = {
+  supplierId: number | null;
+  cats: string[];
+  tiers: string; // «200:70, 800:40, *:25» — закупівля до 200 грн +70%, до 800 +40%, дорожче +25%
+  fixed: number; // грн до кожного товару (доставка від постачальника до нас)
+  roundTo: number;
+  minQty: number; // не виставляти, якщо у постачальника менше N шт
+  minPrice: number;
+  footerUa: string;
+  footerRu: string;
 };
 
 export const DEFAULT_DROP_FOOTER_UA = [
@@ -29,6 +43,42 @@ export const DEFAULT_DROP_FOOTER_RU = [
   "<h3>Гарантия и возврат</h3>",
   "<p>Обмен или возврат в течение 14 дней, если товар не был в использовании и сохранена упаковка. Заводской брак — заменим товар или вернём деньги, доставку в этом случае оплачиваем мы. Возврат без брака — доставку оплачивает покупатель. Гарантийные условия на каждый товар — в характеристиках и на странице «Гарантия». Осматривайте посылку на отделении Новой почты: при повреждении в пути — составляйте акт с сотрудником почты.</p>",
 ].join("\n");
+
+export const DEFAULT_SKS_FOOTER_UA = [
+  "<h3>Доставка</h3>",
+  "<p>Цей товар відправляємо <b>через 2–3 робочі дні</b> після замовлення (відправки пн–пт) Новою поштою. Номер ТТН надішлемо в SMS. Оплата при отриманні (накладений платіж) — перед оплатою можна оглянути товар на відділенні. Якщо в замовленні кілька товарів з різними термінами — можливі дві окремі посилки.</p>",
+  "<h3>Гарантія та повернення</h3>",
+  "<p>Обмін або повернення протягом 14 днів, якщо товар не був у використанні і збережено упаковку. Заводський брак — замінимо товар або повернемо гроші, доставку в цьому разі оплачуємо ми. Повернення без браку — доставку оплачує покупець. Оглядайте посилку на відділенні Нової пошти: при пошкодженні в дорозі — складайте акт з працівником пошти.</p>",
+].join("\n");
+export const DEFAULT_SKS_FOOTER_RU = [
+  "<h3>Доставка</h3>",
+  "<p>Этот товар отправляем <b>через 2–3 рабочих дня</b> после заказа (отправки пн–пт) Новой почтой. Номер ТТН пришлём в SMS. Оплата при получении (наложенный платёж) — перед оплатой можно осмотреть товар на отделении. Если в заказе несколько товаров с разными сроками — возможны две отдельные посылки.</p>",
+  "<h3>Гарантия и возврат</h3>",
+  "<p>Обмен или возврат в течение 14 дней, если товар не был в использовании и сохранена упаковка. Заводской брак — заменим товар или вернём деньги, доставку в этом случае оплачиваем мы. Возврат без брака — доставку оплачивает покупатель. Осматривайте посылку на отделении Новой почты: при повреждении в пути — составляйте акт с сотрудником почты.</p>",
+].join("\n");
+export const DEFAULT_TIERS = "200:70, 800:40, *:25";
+
+/** «200:70, 800:40, *:25» → [[200,70],[800,40],[Infinity,25]] */
+export function parseTiers(t: string): [number, number][] {
+  const out: [number, number][] = [];
+  for (const part of t.split(/[,;\n]+/)) {
+    const m = part.trim().match(/^(\*|[\d.]+)\s*:\s*([\d.]+)$/);
+    if (!m) continue;
+    out.push([m[1] === "*" ? Infinity : Number(m[1]), Number(m[2])]);
+  }
+  out.sort((a, b) => a[0] - b[0]);
+  if (!out.length || out[out.length - 1][0] !== Infinity) out.push([Infinity, out.length ? out[out.length - 1][1] : 30]);
+  return out;
+}
+
+/** Ціна товару другого постачальника (від закупівлі): null — не продаємо */
+export function tierPrice(costUah: number, tiers: [number, number][], fixed: number, roundTo: number): number | null {
+  if (!(costUah > 0)) return null;
+  const pct = (tiers.find(([upTo]) => costUah <= upTo) ?? tiers[tiers.length - 1])[1];
+  const want = costUah * (1 + pct / 100) + Math.max(0, fixed);
+  const step = roundTo > 0 ? roundTo : 1;
+  return Math.ceil(want / step) * step;
+}
 
 export async function dropCfg(): Promise<DropCfg> {
   let c: Partial<DropCfg> = {};
@@ -46,6 +96,17 @@ export async function dropCfg(): Promise<DropCfg> {
     shopUrl: c.shopUrl ?? "",
     footerUa: c.footerUa ?? DEFAULT_DROP_FOOTER_UA,
     footerRu: c.footerRu ?? DEFAULT_DROP_FOOTER_RU,
+    extra: {
+      supplierId: c.extra?.supplierId ?? null,
+      cats: c.extra?.cats ?? [],
+      tiers: c.extra?.tiers ?? DEFAULT_TIERS,
+      fixed: c.extra?.fixed ?? 20,
+      roundTo: c.extra?.roundTo ?? 10,
+      minQty: c.extra?.minQty ?? 3,
+      minPrice: c.extra?.minPrice ?? 0,
+      footerUa: c.extra?.footerUa ?? DEFAULT_SKS_FOOTER_UA,
+      footerRu: c.extra?.footerRu ?? DEFAULT_SKS_FOOTER_RU,
+    },
   };
 }
 export async function saveDropCfg(c: DropCfg) {
@@ -99,16 +160,41 @@ export async function supplierCats(supplierId: number) {
   return [...m.entries()].map(([path, v]) => ({ path, depth: path.split(" › ").length - 1, ...v })).sort((a, b) => a.path.localeCompare(b.path, "uk"));
 }
 
-/** Товари, що йдуть на дроп-сайт, з розрахованими цінами */
+/** Товари, що йдуть на дроп-сайт, з розрахованими цінами (основний постачальник + другий) */
 export async function dropItems(cfg: DropCfg) {
-  if (!cfg.supplierId || !cfg.cats.length) return [];
-  const [sup, rates] = await Promise.all([db.supplier.findUnique({ where: { id: cfg.supplierId } }), getRates()]);
-  if (!sup) return [];
-  const items = await db.supplierItem.findMany({ where: { supplierId: cfg.supplierId, ...(cfg.onlyAvailable ? { available: true } : {}) } });
-  return items
-    .filter((i) => inCats(i.category, cfg.cats))
-    .map((i) => ({ ...i, sale: dropPrice(i.price, i.currency, rates, sup.feedPriceType, cfg.adjPct, cfg.roundTo) }))
-    .filter((i) => i.sale && i.sale >= cfg.minPrice);
+  const rates = await getRates();
+  type Out = Awaited<ReturnType<typeof db.supplierItem.findMany>>[number] & { sale: number | null; offerId: string; src: 1 | 2 };
+  const out: Out[] = [];
+  if (cfg.supplierId && cfg.cats.length) {
+    const sup = await db.supplier.findUnique({ where: { id: cfg.supplierId } });
+    if (sup) {
+      const items = await db.supplierItem.findMany({ where: { supplierId: cfg.supplierId, ...(cfg.onlyAvailable ? { available: true } : {}) } });
+      for (const i of items) {
+        if (!inCats(i.category, cfg.cats)) continue;
+        const sale = dropPrice(i.price, i.currency, rates, sup.feedPriceType, cfg.adjPct, cfg.roundTo);
+        if (sale && sale >= cfg.minPrice) out.push({ ...i, sale, offerId: i.code, src: 1 });
+      }
+    }
+  }
+  out.push(...(await extraItems(cfg.extra, rates)));
+  return out;
+}
+
+/** Товари другого постачальника (SKS): лише в наявності й не менше minQty шт */
+export async function extraItems(x: DropSrc2, rates?: Record<string, number>) {
+  if (!x.supplierId || !x.cats.length) return [];
+  const r = rates ?? (await getRates());
+  const tiers = parseTiers(x.tiers);
+  const items = await db.supplierItem.findMany({ where: { supplierId: x.supplierId, available: true } });
+  const res: (typeof items[number] & { sale: number | null; offerId: string; src: 1 | 2 })[] = [];
+  for (const i of items) {
+    if (!inCats(i.category, x.cats)) continue;
+    if (x.minQty > 0 && (i.qty ?? 0) < x.minQty) continue;
+    const cost = priceFromRrp(i.price, i.currency, r, 1);
+    const sale = cost ? tierPrice(cost, tiers, x.fixed, x.roundTo) : null;
+    if (sale && sale >= x.minPrice) res.push({ ...i, sale, offerId: "S" + i.code, src: 2 });
+  }
+  return res;
 }
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -149,9 +235,10 @@ export async function dropYml() {
         return [];
       }
     })();
-    const desc = `${i.description ?? ""}\n${cfg.footerUa}`;
+    const desc = `${i.description ?? ""}\n${i.src === 2 ? cfg.extra.footerUa : cfg.footerUa}`;
+    const descRu = `${i.description ?? ""}\n${i.src === 2 ? cfg.extra.footerRu : cfg.footerRu}`;
     return [
-      `<offer id="${esc(i.code)}" available="${i.available ? "true" : "false"}">`,
+      `<offer id="${esc(i.offerId)}" available="${i.available ? "true" : "false"}">`,
       `<name>${esc(i.name)}</name>`,
       `<name_ua>${esc(i.name)}</name_ua>`,
       `<price>${i.sale}</price>`,
@@ -160,7 +247,7 @@ export async function dropYml() {
       ...pics.slice(0, 10).map((u) => `<picture>${esc(u)}</picture>`),
       i.brand ? `<vendor>${esc(i.brand)}</vendor>` : "",
       `<vendorCode>${esc(i.article || i.code)}</vendorCode>`,
-      `<description>${cdata(desc)}</description>`,
+      `<description>${cdata(descRu)}</description>`,
       `<description_ua>${cdata(desc)}</description_ua>`,
       ...params.filter((p) => p.name && p.value).map((p) => `<param name="${esc(p.name)}">${esc(p.value)}</param>`),
       `</offer>`,
