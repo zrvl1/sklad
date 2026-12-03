@@ -43,16 +43,16 @@ type SksProduct = {
   brand: string;
   brandUA: string;
   imageURL: string;
-  availability: number;
-  priceUSD: number;
-  weight: number;
-  amountInPackage: number;
-  newPosition?: number;
-  sellOut?: number;
-  vputi?: number;
-  topsales?: number;
-  markdown?: number;
-  promotion?: number;
+  availability: string | number;
+  priceUSD: string | number;
+  weight: string | number;
+  amountInPackage: string | number;
+  newPosition?: string | number;
+  sellOut?: string | number;
+  vputi?: string | number;
+  topsales?: string | number;
+  markdown?: string | number;
+  promotion?: string | number;
 };
 
 async function categories(): Promise<SksCat[]> {
@@ -73,14 +73,20 @@ async function categories(): Promise<SksCat[]> {
 export async function fetchSksItems(): Promise<FeedItem[]> {
   const cats = await categories();
   const byId = new Map(cats.map((c) => [c.categoryID, c]));
+  const nameOf = (id: string) => { const c = byId.get(id); return c ? (c.categoryNameUA || c.categoryName).trim() : null; };
   const pathOf = (id: string): string | null => {
+    // categoryID може бути шляхом "батько/дитина"
+    const segs = String(id || "").split("/").filter(Boolean);
+    const last = segs[segs.length - 1];
     const parts: string[] = [];
-    let cur = byId.get(id);
+    let cur = last ? byId.get(last) : undefined;
     for (let i = 0; cur && i < 8; i++) {
       parts.unshift((cur.categoryNameUA || cur.categoryName).trim());
       cur = cur.categoryParentID && cur.categoryParentID !== "1" ? byId.get(cur.categoryParentID) : undefined;
     }
-    return parts.length ? parts.join(" › ") : null;
+    if (parts.length > 1 || segs.length <= 1) return parts.length ? parts.join(" › ") : null;
+    const viaSegs = segs.map(nameOf).filter(Boolean) as string[];
+    return viaSegs.length >= parts.length ? viaSegs.join(" › ") : parts.join(" › ");
   };
   const j = await sksCall("reqAllProducts");
   const products = (j.products ?? []) as SksProduct[];
@@ -97,25 +103,34 @@ export async function fetchSksItems(): Promise<FeedItem[]> {
     const r = p as unknown as Record<string, unknown>;
     return num(r.priceUSD ?? r.priceUsd ?? r.price_usd ?? r.price);
   };
-  return products.map((p) => {
+  const on = (v: unknown) => num(v) > 0;
+  // один товар може бути в кількох категоріях — лишаємо перший запис
+  const seen = new Set<string>();
+  const out: FeedItem[] = [];
+  for (const p of products) {
+    const code = String(p.article || p.productID);
+    if (seen.has(code)) continue;
+    seen.add(code);
     const params: { name: string; value: string }[] = [];
-    if (p.weight > 0) params.push({ name: "Вага, кг", value: String(p.weight) });
-    if (p.amountInPackage > 1) params.push({ name: "В упаковці, шт", value: String(p.amountInPackage) });
+    const w = num(p.weight), pack = num(p.amountInPackage);
+    if (w > 0) params.push({ name: "Вага, кг", value: String(w) });
+    if (pack > 1) params.push({ name: "В упаковці, шт", value: String(pack) });
     if (p.vendorCode) params.push({ name: "Код SKS", value: p.vendorCode });
-    const flags = [p.topsales ? "топ продажів" : "", p.newPosition ? "новинка" : "", p.sellOut ? "розпродаж" : "", p.markdown ? "уцінка" : "", p.promotion ? "акція" : "", p.vputi ? "в дорозі" : ""].filter(Boolean);
+    const flags = [on(p.topsales) ? "топ продажів" : "", on(p.newPosition) ? "новинка" : "", on(p.sellOut) ? "розпродаж" : "", on(p.markdown) ? "уцінка" : "", on(p.promotion) ? "акція" : "", on(p.vputi) ? "в дорозі" : ""].filter(Boolean);
     if (flags.length) params.push({ name: "Позначки SKS", value: flags.join(", ") });
-    return {
-      code: String(p.article || p.productID),
-      article: p.vendorCode || null,
+    out.push({
+      code,
+      article: p.article || p.vendorCode || null,
       name: (p.productNameUA || p.productName || "").trim(),
       price: priceOf(p),
       currency: "USD",
-      available: Number(p.availability) > 0,
+      available: num(p.availability) > 0,
       category: pathOf(p.categoryID),
       brand: (p.brandUA || p.brand || "").trim() || null,
       description: null,
       params,
       pictures: p.imageURL ? [p.imageURL.replace(/^http:/, "https:")] : [],
-    };
-  });
+    });
+  }
+  return out;
 }
