@@ -35,12 +35,14 @@ export async function saveSaleStatuses(formData: FormData) {
  * Перезавантажити заявки за рік — щоб у старих заявок з'явились сайт, UTM-мітки, комісія, дата продажу.
  * Довге (кілька хвилин на ~4000 заявок); якщо обірветься — натиснути ще раз, продовжить звичайне оновлення.
  */
-export async function resyncOrdersYear() {
+export async function resyncOrdersYear(formData?: FormData) {
   const user = await requirePerm("settings");
+  const days = Math.max(7, Math.min(400, Number(formData?.get("days")) || 400));
+  const back = String(formData?.get("back") ?? "") === "expenses" ? "/reports/expenses" : "/reports/channels";
   let msg: string;
   try {
     const { backfillOrders, startBackfill } = await import("@/lib/orders");
-    await startBackfill(400);
+    await startBackfill(days);
     const r = await backfillOrders();
     await logAction(user.id, "resync-orders", "orders", null, r);
     msg = r?.done
@@ -51,7 +53,8 @@ export async function resyncOrdersYear() {
   }
   revalidatePath("/reports/sales");
   revalidatePath("/reports/channels");
-  redirect(`/reports/channels?msg=${encodeURIComponent(msg)}`);
+  revalidatePath("/reports/expenses");
+  redirect(`${back}?msg=${encodeURIComponent(msg)}`);
 }
 
 /** Продовжити фонове завантаження вручну (одна порція) */

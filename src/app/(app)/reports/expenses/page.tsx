@@ -7,6 +7,7 @@ import { deleteExpense, saveOpeningBalances } from "./actions";
 import { cachedStatuses } from "@/lib/orders";
 import { BAL_GROUPS, cashTotal, loadBalances, sumGroup, type BalGroup } from "@/lib/balances";
 import MoneyForm from "./MoneyForm";
+import { resyncOrdersYear } from "../sales/actions";
 
 type SP = Promise<{ month?: string; kind?: string; msg?: string; err?: string }>;
 
@@ -264,6 +265,11 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
             Спосіб оплати береться із заявки в SalesDrive. Звіряйте з випискою: NovaPay (післяплата), картка (Пром-оплата), рахунок Моно. Сервіси віднімають
             свої комісії, тож на рахунок приходить трохи менше. Рядок «не вказано» — заявки, де в SalesDrive не вибрано спосіб оплати.
           </p>
+          <form action={resyncOrdersYear}>
+            <input type="hidden" name="days" value="60" />
+            <input type="hidden" name="back" value="expenses" />
+            <button className="btn sm">Оновити заявки за 60 днів (підтягнути спосіб оплати)</button>
+          </form>
         </div>
       )}
 
