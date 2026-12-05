@@ -70,3 +70,41 @@ export async function hsGetImages(article: string): Promise<unknown> {
   const p = ((res.products ?? []) as Record<string, unknown>[])[0];
   return p ? { article: p.article, images: p.images, gallery_common: p.gallery_common } : null;
 }
+
+/** Товар з Хорошопу як є (для перевірки полів: назва, SEO, посилання) */
+export async function hsGetProduct(article: string): Promise<Record<string, unknown> | null> {
+  const res = await call("catalog/export", { token: await token(), expr: { article }, limit: 1 });
+  const p = ((res.products ?? []) as Record<string, unknown>[])[0];
+  if (!p) return null;
+  const { images, gallery_common, description, short_description, ...rest } = p as Record<string, unknown>;
+  void images;
+  void gallery_common;
+  const cut = (v: unknown) => (typeof v === "string" ? v.slice(0, 200) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === "string" ? x.slice(0, 200) : x])) : v);
+  return { ...rest, description: cut(description), short_description: cut(short_description) };
+}
+
+export type HsTexts = {
+  article: string;
+  title?: Record<string, string>; // { ua, ru }
+  seo_title?: Record<string, string>;
+  seo_description?: Record<string, string>;
+  seo_keywords?: Record<string, string>;
+};
+
+/** Оновити назву й SEO товарів у Хорошопі (артикул = ID SalesDrive) */
+export async function hsSetTexts(items: HsTexts[]): Promise<{ ok: number; errors: string[] }> {
+  const errors: string[] = [];
+  let ok = 0;
+  for (let i = 0; i < items.length; i += 50) {
+    const chunk = items.slice(i, i + 50);
+    const res = await call("catalog/import", { token: await token(), products: chunk });
+    const log = (res.log ?? []) as { article?: string; status?: string; message?: string; info?: { code?: number; message?: string }[] }[];
+    for (const l of log) {
+      const info = l.info ?? [];
+      if (info.some((x) => x.code === 0) || (!info.length && /ok|warning/i.test(String(l.status ?? "ok")))) ok++;
+      else errors.push(`${l.article}: ${info.map((x) => x.message).join("; ") || l.message || l.status}`);
+    }
+    if (!log.length) ok += chunk.length;
+  }
+  return { ok, errors };
+}
