@@ -24,13 +24,13 @@ export default async function CardsPage({ searchParams }: { searchParams: SP }) 
 
   return (
     <>
-      <h1>Генератор карток: назва, пошукові запити, SEO</h1>
+      <h1>Генератор карток: назва й пошукові запити</h1>
       {sp.msg && <div className="msg">{sp.msg}</div>}
       <p className="muted small">
         Формула назви: <b>[Деталь] [розмір] [бренд] на [вид техніки] [Марка Модель]</b>, напр. «Зірка задня 520×42 CHOHO на мотоцикл Musstang Challenge GT250».
         Кирилиця моделей (теккен, мустанг челендж…) — лише в прихованих пошукових запитах Prom. Береться тільки те, що є в назві, характеристиках і базі
-        сумісності — розміри не вигадуються; чого бракує — видно в підказці. Застосування: «Склад» → SalesDrive, назва й SEO — одразу в Хорошоп (адреса
-        сторінки не змінюється), на Prom — з наступним імпортом фіду.
+        сумісності — розміри не вигадуються; чого бракує — видно в підказці. Застосування: «Склад» → SalesDrive, назва — одразу в Хорошоп (адреса
+        сторінки не змінюється), на Prom — з наступним імпортом фіду. SEO title/опис не змінюються — їх будують шаблони Хорошопу й Prom з назви.
       </p>
       {!cardgenConfigured() && (
         <div className="msg">
@@ -199,22 +199,6 @@ async function Drafts({ all }: { all: boolean }) {
               <label>
                 Пошукові запити RU (Prom)
                 <textarea name={`kwRu_${id}`} defaultValue={d.kwRu} rows={2} style={{ width: "100%" }} />
-              </label>
-              <label>
-                SEO title UA {len(d.seoTitleUa, 65)}
-                <input name={`seoTitleUa_${id}`} defaultValue={d.seoTitleUa} style={{ width: "100%" }} />
-              </label>
-              <label>
-                SEO title RU {len(d.seoTitleRu, 65)}
-                <input name={`seoTitleRu_${id}`} defaultValue={d.seoTitleRu} style={{ width: "100%" }} />
-              </label>
-              <label>
-                SEO опис UA {len(d.seoDescUa, 155)}
-                <textarea name={`seoDescUa_${id}`} defaultValue={d.seoDescUa} rows={2} style={{ width: "100%" }} />
-              </label>
-              <label>
-                SEO опис RU {len(d.seoDescRu, 155)}
-                <textarea name={`seoDescRu_${id}`} defaultValue={d.seoDescRu} rows={2} style={{ width: "100%" }} />
               </label>
             </div>
           </div>

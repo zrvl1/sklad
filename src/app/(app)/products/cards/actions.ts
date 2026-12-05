@@ -33,7 +33,7 @@ export async function generateSelected(formData: FormData) {
   back(q ? q + "&view=drafts" : "view=drafts", `Згенеровано: ${ok}${errors.length ? ". Помилки: " + errors.join("; ").slice(0, 300) : ""}`);
 }
 
-/** Застосувати вибрані чернетки: назва й запити в «Склад» → SalesDrive; назва й SEO → Хорошоп */
+/** Застосувати вибрані чернетки: назва й запити в «Склад» → SalesDrive; назва → Хорошоп */
 export async function applySelected(formData: FormData) {
   const user = await requirePerm("products.edit");
   const ids = formData.getAll("apply").map(Number).filter(Boolean);
@@ -46,7 +46,7 @@ export async function applySelected(formData: FormData) {
     const p = await db.product.findUnique({ where: { id } });
     if (!draft || !p) continue;
     const d: CardData = { ...draftData(draft.data) };
-    for (const k of ["nameUa", "nameRu", "kwUa", "kwRu", "seoTitleUa", "seoTitleRu", "seoDescUa", "seoDescRu"] as const) {
+    for (const k of ["nameUa", "nameRu", "kwUa", "kwRu"] as const) {
       const v = field(id, k);
       if (v) d[k] = v;
     }
@@ -90,9 +90,8 @@ export async function applySelected(formData: FormData) {
           .filter((t) => bySd.has(t.id))
           .map(({ id, d }) => ({
             article: bySd.get(id)!,
+            // SEO не шлемо: на Хорошопі й Prom воно будується автоматично за шаблоном із назви
             title: { ua: d.nameUa, ru: d.nameRu || d.nameUa },
-            ...(d.seoTitleUa ? { seo_title: { ua: d.seoTitleUa, ru: d.seoTitleRu || d.seoTitleUa } } : {}),
-            ...(d.seoDescUa ? { seo_description: { ua: d.seoDescUa, ru: d.seoDescRu || d.seoDescUa } } : {}),
           })),
       );
       if (r.errors.length) errs.push("Хорошоп: " + r.errors.slice(0, 5).join("; "));
@@ -106,7 +105,7 @@ export async function applySelected(formData: FormData) {
   revalidatePath("/products/cards");
   back(
     "view=drafts",
-    `Застосовано: ${changed.length}. ${errs.length ? "Помилки: " + errs.join("; ").slice(0, 300) : "Відправлено в SalesDrive і Хорошоп; на Prom — з наступним імпортом фіду."}`,
+    `Застосовано: ${changed.length}. ${errs.length ? "Помилки: " + errs.join("; ").slice(0, 300) : "Назви й пошукові запити відправлено в SalesDrive, назви — у Хорошоп; на Prom — з наступним імпортом фіду."}`,
   );
 }
 
