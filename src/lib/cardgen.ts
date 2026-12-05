@@ -66,8 +66,9 @@ export async function productContext(ids: number[]) {
   });
   return ps.map((p) => ({
     id: p.id,
-    name: p.name,
-    nameRu: p.nameTranslate ?? "",
+    // у «Складі» name — основна (RU), nameTranslate — українська
+    nameUa: p.nameTranslate ?? "",
+    nameRu: p.name,
     category: p.categoryName ?? "",
     brand: p.manufacturer ?? "",
     params: parseParams(p.params)
