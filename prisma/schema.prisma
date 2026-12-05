@@ -606,3 +606,14 @@ model MessageOrder {
   info      Json // OrderInfo: ім'я, телефон, товари, доставка — для заповнення шаблонів
   updatedAt DateTime @updatedAt
 }
+
+/// Чернетка нової назви / пошукових запитів / SEO товару (генератор карток): переглянути → застосувати
+model CardDraft {
+  id        Int       @id @default(autoincrement())
+  productId Int       @unique
+  data      String    // JSON: { nameUa, nameRu, kwUa, kwRu, seoTitleUa, seoTitleRu, seoDescUa, seoDescRu, note }
+  status    String    @default("draft") // draft | applied | skipped
+  error     String?
+  createdAt DateTime  @default(now())
+  appliedAt DateTime?
+}
