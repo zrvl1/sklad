@@ -4,7 +4,8 @@ import { PROM_UA_KW_ENABLED } from "@/lib/prom";
 import { ROLE_LABELS, can, requireUser } from "@/lib/auth";
 import { isSalesDriveConfigured } from "@/lib/salesdrive";
 import { dateTimeUa, getSetting } from "@/lib/util";
-import { addCell, addUser, changeOwnPassword, deleteCell, generateCells, manageUser, promFeedKeyAction, promFindDups, promHideDups, promKw, promRunNow, promTest, promToggle, saveCostMethod, saveCustomCategories, resendOwnPhotos, clearRenamed, saveSupplier, saveWarehouse, syncNow } from "./actions";
+import { addCell, addUser, changeOwnPassword, deleteCell, generateCells, manageUser, promFeedKeyAction, promFindDups, promHideDups, promKw, promRunNow, promTest, promToggle, saveCostMethod, saveCustomCategories, resendOwnPhotos, clearRenamed,
+  pushRenamedToHoroshop, saveSupplier, saveWarehouse, syncNow } from "./actions";
 import { promConfigured } from "@/lib/prom";
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
@@ -233,6 +234,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                   <a className={`btn sm ${renamedCount ? "primary" : ""}`} href="/api/export/names?pending=1" title="Товари, перейменовані після появи на сайті: Хорошоп сам їхню назву не оновить">
                     ⬇ Перейменовані — назви для Horoshop ({renamedCount})
                   </a>
+                  {renamedCount > 0 && (
+                    <form action={pushRenamedToHoroshop}>
+                      <button className="btn sm primary" title="Назва й опис — напряму в Хорошоп через API (адреса сторінки не змінюється)">
+                        ↗ Відправити в Хорошоп зараз ({renamedCount})
+                      </button>
+                    </form>
+                  )}
                   {renamedCount > 0 && (
                     <form action={clearRenamed}>
                       <button className="btn sm" title="Натисніть після імпорту файлу в Хорошоп">✓ Імпортував у Хорошоп</button>

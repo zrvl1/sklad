@@ -266,6 +266,12 @@ export async function saveProduct(formData: FormData) {
   warn = [warn, await duplicateWarning(productId, saved.barcode, saved.sku)].filter(Boolean).join("; ");
 
   const res = await pushProduct(productId, opts);
+  // Хорошоп сам не оновлює назву й опис уже створених товарів — шлемо напряму через API
+  if (id && (opts.withName || opts.withDetails)) {
+    const { pushTextsToHoroshop } = await import("@/lib/hsTexts");
+    const hsErr = await pushTextsToHoroshop([productId], { name: !!opts.withName, description: !!opts.withDetails });
+    if (hsErr) warn = [warn, `Хорошоп: ${hsErr}`].filter(Boolean).join("; ");
+  }
   // ціна основного товару → на всі його картки-комплекти (якщо не зняли галочку)
   if (formData.get("applyKits")) {
     const { propagatePriceToKits } = await import("@/lib/kits");
@@ -975,3 +981,4 @@ export async function createFromSupplierItem(input: { supplierId: number; code: 
     product: { id: p.id, name: p.name, sku: p.sku, barcode: p.barcode, price: p.price, cost: p.cost, sdId: p.sdId },
   };
 }
+

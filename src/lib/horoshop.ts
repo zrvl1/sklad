@@ -86,6 +86,7 @@ export async function hsGetProduct(article: string): Promise<Record<string, unkn
 export type HsTexts = {
   article: string;
   title?: Record<string, string>; // { ua, ru }
+  description?: Record<string, string>;
   seo_title?: Record<string, string>;
   seo_description?: Record<string, string>;
   seo_keywords?: Record<string, string>;

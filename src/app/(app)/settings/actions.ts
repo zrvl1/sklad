@@ -279,6 +279,17 @@ export async function clearRenamed() {
   return done(`Позначено як перенесені в Хорошоп: ${r.count}. Не забудьте завтра «Підібрати редиректи».`);
 }
 
+/** Перейменовані товари → назва й опис у Хорошоп через API (замість файлу) */
+export async function pushRenamedToHoroshop() {
+  const user = await requirePerm("products.edit");
+  const ids = (await db.product.findMany({ where: { deletedAt: null, nameChangedAt: { not: null } }, select: { id: true } })).map((p) => p.id);
+  const { pushTextsToHoroshop } = await import("@/lib/hsTexts");
+  let err = "";
+  for (let i = 0; i < ids.length; i += 200) err = err || (await pushTextsToHoroshop(ids.slice(i, i + 200), { name: true, description: true }));
+  await logAction(user.id, "names-to-horoshop", "products", null, { count: ids.length, err });
+  return done(err ? `Хорошоп: ${err}` : `Назви й описи ${ids.length} товарів відправлено в Хорошоп.`);
+}
+
 /** Повторно відправити в SalesDrive фото, завантажені в додаток (раніше йшли в неправильному полі) */
 export async function resendOwnPhotos() {
   const user = await requirePerm("sync");
