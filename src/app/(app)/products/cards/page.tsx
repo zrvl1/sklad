@@ -32,7 +32,12 @@ export default async function CardsPage({ searchParams }: { searchParams: SP }) 
         сумісності — розміри не вигадуються; чого бракує — видно в підказці. Застосування: «Склад» → SalesDrive, назва й SEO — одразу в Хорошоп (адреса
         сторінки не змінюється), на Prom — з наступним імпортом фіду.
       </p>
-      {!cardgenConfigured() && <div className="msg error">Не задано ANTHROPIC_API_KEY у Vercel — генерація не працюватиме.</div>}
+      {!cardgenConfigured() && (
+        <div className="msg">
+          Кнопка «Згенерувати» працює, коли у Vercel задано ANTHROPIC_API_KEY. Без нього — попросіть Claude в основній розмові «згенеруй картки»: чернетки
+          з'являться у вкладці 2.
+        </div>
+      )}
       <div className="toolbar">
         <Link className={`btn sm${view === "pick" ? " primary" : ""}`} href="/products/cards">
           1. Вибрати товари

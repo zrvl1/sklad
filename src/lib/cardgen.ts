@@ -44,7 +44,7 @@ const RULES = `Ти — SEO-редактор інтернет-магазину �
 ВАЖЛИВО: не вигадуй розміри, кількість зубів, моделі, бренд — бери ТІЛЬКИ з вихідної назви, характеристик, опису й списку сумісності. Якщо чогось немає — не пиши цього в назві, а згадай у note. Вид техніки (мотоцикл, мопед, скутер, мотоблок, квадроцикл, пітбайк, генератор) визнач з категорії/назви; якщо незрозуміло — не пиши.
 Відповідь — ЛИШЕ JSON-масив об'єктів {"id": число, "nameUa", "nameRu", "kwUa", "kwRu", "seoTitleUa", "seoTitleRu", "seoDescUa", "seoDescRu", "note"} у тому ж порядку, без пояснень.`;
 
-async function productContext(ids: number[]) {
+export async function productContext(ids: number[]) {
   const ps = await db.product.findMany({
     where: { id: { in: ids } },
     select: {
@@ -80,6 +80,35 @@ async function productContext(ids: number[]) {
       .filter((f) => f.productId === p.id)
       .map((f) => `${f.vehicle.kind} ${f.vehicle.brand} ${f.vehicle.model}${f.vehicle.engine ? " (" + f.vehicle.engine + ")" : ""}${f.params ? ": " + f.type + " " + f.params : ""}`),
   }));
+}
+
+/** Зберегти готові чернетки (згенеровані будь-де) */
+export async function saveDrafts(arr: (Partial<CardData> & { id: number })[]) {
+  let ok = 0;
+  const s = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  for (const c of arr) {
+    const id = Number(c.id);
+    if (!id || !s(c.nameUa, 140)) continue;
+    const data: CardData = {
+      nameUa: s(c.nameUa, 140),
+      nameRu: s(c.nameRu, 140),
+      kwUa: s(c.kwUa, 1000),
+      kwRu: s(c.kwRu, 1000),
+      seoTitleUa: s(c.seoTitleUa, 80),
+      seoTitleRu: s(c.seoTitleRu, 80),
+      seoDescUa: s(c.seoDescUa, 180),
+      seoDescRu: s(c.seoDescRu, 180),
+      note: s(c.note, 300),
+    };
+    if (!(await db.product.findUnique({ where: { id }, select: { id: true } }))) continue;
+    await db.cardDraft.upsert({
+      where: { productId: id },
+      create: { productId: id, data: JSON.stringify(data) },
+      update: { data: JSON.stringify(data), status: "draft", error: null, appliedAt: null },
+    });
+    ok++;
+  }
+  return ok;
 }
 
 /** Згенерувати чернетки для товарів (до 10 за раз) і зберегти в CardDraft */
