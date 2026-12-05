@@ -7,6 +7,7 @@ import { deleteExpense, saveOpeningBalances } from "./actions";
 import { cachedStatuses } from "@/lib/orders";
 import { BAL_GROUPS, cashTotal, loadBalances, sumGroup, type BalGroup } from "@/lib/balances";
 import MoneyForm from "./MoneyForm";
+import ReconPanel from "./ReconPanel";
 import { resyncOrdersYear } from "../sales/actions";
 
 type SP = Promise<{ month?: string; kind?: string; msg?: string; err?: string }>;
@@ -220,6 +221,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
         </div>
       </div>
 
+
+      {month === cur && <ReconPanel />}
 
       {inflows.length > 0 && (
         <div className="panel" id="inflows">

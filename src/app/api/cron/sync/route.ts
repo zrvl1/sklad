@@ -25,6 +25,7 @@ export async function GET(req: Request) {
     // прибираємо старі записи спроб входу (старші за 90 днів)
     await db.loginAttempt.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - 90 * 864e5) } } });
     const orders = ordersEnabled() ? await syncOrders() : null; // продажі для звітів
+    if (orders) await (await import("@/lib/recon")).markSaleSeen().catch(() => 0); // час продажу — для звірки грошей
     // фіди постачальників: РРЦ, наявність → ціни товарів (РРЦ × курс)
     const feeds: Record<string, unknown> = {};
     const { refreshSupplierFeed } = await import("@/lib/supplierFeed");

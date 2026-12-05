@@ -65,3 +65,49 @@ export async function saveOpeningBalances(formData: FormData) {
   await logAction(user.id, "Залишки на 1 число", "balances", month, { rows: rows.length });
   back(`month=${month}&msg=${encodeURIComponent("Залишки на 1 число збережено")}#bal`);
 }
+
+/** «Звірка зараз»: зберегти фактичні залишки на рахунках і порівняти з очікуваним */
+export async function saveRecon(formData: FormData) {
+  const user = await requirePerm("reports");
+  const { RECON_ACCOUNTS, recons, saveRecon: save, movesBetween, expectedFrom, markSaleSeen } = await import("@/lib/recon");
+  // свіжі статуси заявок з SalesDrive, щоб «надійшло» було точним
+  try {
+    const { ordersEnabled, syncOrders } = await import("@/lib/orders");
+    if (ordersEnabled()) await syncOrders();
+  } catch {
+    /* ліміт SalesDrive — звіримо з тим, що є */
+  }
+  await markSaleSeen();
+  const actual: Record<string, number> = {};
+  for (const a of RECON_ACCOUNTS) {
+    const raw = str(formData.get(a.key));
+    if (raw === null || raw === "") continue;
+    const v = Number(raw.replace(/\s/g, "").replace(",", "."));
+    if (Number.isFinite(v)) actual[a.key] = Math.round(v * 100) / 100;
+  }
+  if (!Object.keys(actual).length) redirect("/reports/expenses?msg=" + encodeURIComponent("Впишіть суми на рахунках") + "#recon");
+  const now = new Date();
+  const list = await recons();
+  const prev = list[list.length - 1];
+  let expected: Record<string, number> | undefined;
+  let unassigned: number | undefined;
+  if (prev) {
+    const mv = await movesBetween(new Date(prev.at), now);
+    expected = expectedFrom(prev, mv);
+    unassigned = Math.round(mv.unassigned * 100) / 100;
+    // рахунок, який цього разу не вписали, лишаємо як очікуваний — щоб наступна звірка мала від чого рахувати
+    for (const a of RECON_ACCOUNTS) if (actual[a.key] === undefined) actual[a.key] = expected[a.key];
+  }
+  await save({ at: now.toISOString(), by: user.name, actual, expected, unassigned });
+  await logAction(user.id, "recon", "money", null, { actual, expected });
+  revalidatePath("/reports/expenses");
+  redirect("/reports/expenses?msg=" + encodeURIComponent(prev ? "Звірку збережено" : "Стартову точку збережено") + "#recon");
+}
+
+export async function undoRecon() {
+  await requirePerm("reports");
+  const { deleteLastRecon } = await import("@/lib/recon");
+  await deleteLastRecon();
+  revalidatePath("/reports/expenses");
+  redirect("/reports/expenses?msg=" + encodeURIComponent("Останню звірку видалено") + "#recon");
+}

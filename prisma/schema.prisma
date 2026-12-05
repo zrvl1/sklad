@@ -386,6 +386,7 @@ model SdOrder {
   utmCampaign String?
   saleDate    DateTime?     // дата продажу (отримання посилки)
   payMethod   String?       // спосіб оплати з SalesDrive (назва з довідника): Накладений платіж, Пром-оплата, mono…
+  saleSeenAt  DateTime?     // коли «Склад» уперше побачив статус «Продаж» — для звірки грошей на рахунках
   lines       SdOrderLine[]
   ttns        OrderTtn[]
   pack        OrderPack?
