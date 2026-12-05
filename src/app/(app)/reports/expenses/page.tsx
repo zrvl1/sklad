@@ -397,7 +397,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
 
       <MoneyForm defDate={defDate} defKind={defKind} used={used} accounts={accounts} />
       <p className="muted small">
-        Рекламу вносьте за фактом <b>витраченого</b> (статистика Google Ads, Prom), а не поповнення балансу. Закупівлі товару сюди не вносьте — вони
+        Рекламу вносьте <b>сумою поповнення</b> в день поповнення, зі статтею з назвою кампанії («Реклама: Google Ads — horoshop_pmax / prom_pmax»). Фактичні витрати окремо не вносьте — буде двічі. Закупівлі товару сюди не вносьте — вони
         беруться з приходів.
       </p>
 
