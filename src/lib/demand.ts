@@ -130,6 +130,7 @@ export type AbcRow = {
   cls: "A" | "B" | "C";
   stock: number;
   stockValue: number;
+  cost: number; // собівартість 1 шт, грн
 };
 
 /** ABC за валовим прибутком: A — перші 80% прибутку, B — до 95%, C — решта і без продажів */
@@ -156,7 +157,7 @@ export async function abcRows(days = 90) {
     const before = cum;
     cum += share;
     const cls: AbcRow["cls"] = x.profit <= 0 ? "C" : before < 80 ? "A" : before < 95 ? "B" : "C";
-    return { id: x.id, name: x.name, nameTranslate: x.nameTranslate, sku: x.sku, images: x.images, qty: x.qty, revenue: x.revenue, profit: x.profit, share, cum, cls, stock: x.stock, stockValue: x.stockValue };
+    return { id: x.id, name: x.name, nameTranslate: x.nameTranslate, sku: x.sku, images: x.images, qty: x.qty, revenue: x.revenue, profit: x.profit, share, cum, cls, stock: x.stock, stockValue: x.stockValue, cost: x.cost };
   });
   return rows;
 }
