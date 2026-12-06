@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
 import { addVehicle } from "./actions";
+import { PLATFORM_KIND } from "@/lib/fitmentGroups";
+import { abcRows } from "@/lib/demand";
 
 // База сумісності: моделі техніки → деталі з параметрами
 export default async function FitmentPage({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; msg?: string; err?: string }> }) {
@@ -21,18 +23,31 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
         ],
       })),
     },
-    include: { parts: { select: { productId: true, verified: true } } },
-    orderBy: [{ brand: "asc" }, { model: "asc" }],
+    include: {
+      parts: { select: { productId: true, verified: true } },
+      platform: { select: { id: true, brand: true, model: true, _count: { select: { parts: true } } } },
+      _count: { select: { members: true } },
+    },
+    orderBy: [{ kind: "asc" }, { brand: "asc" }, { model: "asc" }],
   });
+  // платформи — першими
+  vehicles.sort((a, b) => Number(b.kind === PLATFORM_KIND) - Number(a.kind === PLATFORM_KIND));
   const totalParts = vehicles.reduce((s, v) => s + v.parts.length, 0);
+  const platforms = await db.vehicleModel.findMany({ where: { kind: PLATFORM_KIND }, select: { id: true, brand: true, model: true }, orderBy: { model: "asc" } });
+
+  // хіти без сумісності: з чого починати заповнювати базу
+  const [abc, linked] = await Promise.all([abcRows(90), db.vehiclePart.findMany({ where: { productId: { not: null } }, select: { product: { select: { id: true, baseProductId: true } } } })]);
+  const linkedIds = new Set(linked.flatMap((l) => (l.product ? [l.product.baseProductId ?? l.product.id] : [])));
+  const hitsA = abc.filter((r) => r.cls === "A");
+  const hitsNoFit = hitsA.filter((r) => !linkedIds.has(r.id)).length;
 
   return (
     <>
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Моделі техніки й сумісність деталей</h1>
         <span className="spacer" />
-        <Link className="btn" href="/fitment/parts">
-          Деталі за параметрами
+        <Link className="btn primary" href="/fitment/parts">
+          Пошук деталі
         </Link>
         <Link className="btn" href="/fitment/search">
           Пошук у постачальників
@@ -40,6 +55,12 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
       </div>
       {sp.msg && <div className="msg ok">{sp.msg}</div>}
       {sp.err && <div className="msg err">{sp.err}</div>}
+
+      <div className="panel small">
+        Хіти класу A (90 днів): <b>{hitsA.length}</b>, з них ще без сумісності: <b>{hitsNoFit}</b> —{" "}
+        <Link href="/reports/abc?cls=A&fit=none&sort=qty">відкрити список</Link>. Починайте з них: товар уже на складі, лишається виміряти й
+        прив&apos;язати.
+      </div>
 
       <details className="panel" open={!vehicles.length}>
         <summary>
@@ -71,11 +92,26 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
             <input name="engine" placeholder="163FML" style={{ width: 120 }} />
           </label>
           <label>
+            Платформа
+            <select name="platformId" defaultValue="">
+              <option value="">—</option>
+              {platforms.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.brand} {o.model}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Примітка
             <input name="note" />
           </label>
           <button className="btn primary">Додати</button>
         </form>
+        <div className="small muted" style={{ marginTop: 6 }}>
+          Платформа — це вид «платформа» (наприклад, марка «Двигун», модель «168F» або «CG 200»). Деталі, спільні для двигуна чи рами, додаєте один раз у
+          платформу, а моделі прив&apos;язуєте до неї.
+        </div>
       </details>
 
       <form className="row" style={{ marginBottom: 12 }}>
@@ -98,6 +134,7 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
             <th>Модель</th>
             <th>Вид</th>
             <th>Двигун</th>
+            <th>Платформа</th>
             <th>Деталей</th>
             <th>Є в нас</th>
             <th>Перевірено</th>
@@ -114,6 +151,17 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
               </td>
               <td className="small">{v.kind}</td>
               <td className="small">{v.engine ?? "—"}</td>
+              <td className="small">
+                {v.kind === PLATFORM_KIND ? (
+                  <span className="muted">моделей: {v._count.members}</span>
+                ) : v.platform ? (
+                  <Link href={`/fitment/${v.platform.id}`}>
+                    {v.platform.model} <span className="muted">+{v.platform._count.parts}</span>
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </td>
               <td>{v.parts.length}</td>
               <td>{v.parts.filter((p) => p.productId).length}</td>
               <td>{v.parts.filter((p) => p.verified).length}</td>
@@ -121,7 +169,7 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
           ))}
           {!vehicles.length && (
             <tr>
-              <td colSpan={6} className="muted">
+              <td colSpan={7} className="muted">
                 {q ? `Нічого не знайдено за «${q}»` : "Ще немає моделей. Додайте першу — і випишіть її деталі."}
               </td>
             </tr>

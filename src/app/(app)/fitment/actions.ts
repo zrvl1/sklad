@@ -11,14 +11,23 @@ const str = (v: FormDataEntryValue | null) => {
   return s || null;
 };
 
+/** Платформа для моделі: лише запис виду «платформа» і не сама модель */
+async function platformOf(formData: FormData, selfId?: number) {
+  const n = Number(formData.get("platformId"));
+  if (!n || n === selfId) return null;
+  const p = await db.vehicleModel.findUnique({ where: { id: n }, select: { id: true, kind: true } });
+  return p && p.kind === "платформа" ? p.id : null;
+}
+
 export async function addVehicle(formData: FormData) {
   await requirePerm("products.edit");
   const brand = str(formData.get("brand"));
   const model = str(formData.get("model"));
   if (!brand || !model) redirect("/fitment?err=" + encodeURIComponent("Вкажіть марку і модель"));
   const kind = VEHICLE_KINDS.includes(String(formData.get("kind"))) ? String(formData.get("kind")) : "мотоцикл";
+  const platformId = kind === "платформа" ? null : await platformOf(formData);
   const v = await db.vehicleModel.create({
-    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")) },
+    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")), platformId },
   });
   redirect(`/fitment/${v.id}`);
 }
@@ -30,9 +39,10 @@ export async function updateVehicle(formData: FormData) {
   const model = str(formData.get("model"));
   if (!brand || !model) redirect(`/fitment/${id}?err=` + encodeURIComponent("Вкажіть марку і модель"));
   const kind = VEHICLE_KINDS.includes(String(formData.get("kind"))) ? String(formData.get("kind")) : "мотоцикл";
+  const platformId = kind === "платформа" ? null : await platformOf(formData, id);
   await db.vehicleModel.update({
     where: { id },
-    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")) },
+    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")), platformId },
   });
   revalidatePath(`/fitment/${id}`);
   redirect(`/fitment/${id}?msg=` + encodeURIComponent("Збережено"));
@@ -147,4 +157,25 @@ export async function copyPartToVehicle(formData: FormData) {
   revalidatePath(`/fitment/${p!.vehicleId}`);
   revalidatePath(`/fitment/${to}`);
   redirect(`${back || `/fitment/${p!.vehicleId}`}?msg=` + encodeURIComponent(exists ? `У ${v?.brand} ${v?.model} ця деталь уже є` : `Додано до ${v?.brand} ${v?.model}`));
+}
+
+/** Прив'язати кілька моделей до платформи одним махом (зі сторінки платформи) */
+export async function attachToPlatform(formData: FormData) {
+  await requirePerm("products.edit");
+  const platformId = Number(formData.get("platformId"));
+  const ids = formData.getAll("vehicleIds").map(Number).filter((n) => n && n !== platformId);
+  const p = await db.vehicleModel.findUnique({ where: { id: platformId }, select: { kind: true } });
+  if (!p || p.kind !== "платформа") redirect(`/fitment/${platformId}?err=` + encodeURIComponent("Це не платформа"));
+  if (ids.length) await db.vehicleModel.updateMany({ where: { id: { in: ids }, kind: { not: "платформа" } }, data: { platformId } });
+  revalidatePath(`/fitment/${platformId}`);
+  redirect(`/fitment/${platformId}?msg=` + encodeURIComponent(`Прив'язано моделей: ${ids.length}`));
+}
+
+export async function detachFromPlatform(formData: FormData) {
+  await requirePerm("products.edit");
+  const id = Number(formData.get("id"));
+  const v = await db.vehicleModel.update({ where: { id }, data: { platformId: null }, select: { id: true } });
+  const back = String(formData.get("back") ?? `/fitment/${v.id}`);
+  revalidatePath(back);
+  redirect(back + "?msg=" + encodeURIComponent("Відв'язано від платформи"));
 }

@@ -4,10 +4,11 @@ import { abcRows, type AbcRow } from "@/lib/demand";
 import { ua } from "@/lib/names";
 import { mainImage } from "@/lib/images";
 import { money } from "@/lib/util";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-type SP = Promise<{ days?: string; cls?: string; stock?: string; sort?: string; dir?: string; q?: string; cover?: string }>;
+type SP = Promise<{ days?: string; cls?: string; stock?: string; sort?: string; dir?: string; q?: string; cover?: string; fit?: string }>;
 const COLORS: Record<string, string> = { A: "#e5f4e4", B: "#f9eeda", C: "#f0efec" };
 
 const SORTS = {
@@ -37,7 +38,12 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
   const text = (sp.q ?? "").trim().toLowerCase();
   const cover = Math.min(Math.max(Number(sp.cover) || 30, 7), 180);
 
-  const rows = await abcRows(days);
+  const fit = sp.fit === "none" || sp.fit === "has" ? sp.fit : "";
+  const [rows, linked] = await Promise.all([
+    abcRows(days),
+    fit ? db.vehiclePart.findMany({ where: { productId: { not: null } }, select: { product: { select: { id: true, baseProductId: true } } } }) : Promise.resolve([]),
+  ]);
+  const fitIds = new Set(linked.flatMap((l) => (l.product ? [l.product.baseProductId ?? l.product.id] : [])));
   const sum = (c: string) => {
     const r = rows.filter((x) => x.cls === c);
     return { n: r.length, profit: r.reduce((s, x) => s + x.profit, 0), stockValue: r.reduce((s, x) => s + x.stockValue, 0) };
@@ -59,6 +65,8 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
   else if (stockF === "le1") list = list.filter((x) => x.stock <= 1);
   else if (stockF === "has") list = list.filter((x) => x.stock > 0);
   else if (stockF === "short") list = list.filter((x) => calc(x).needQty > 0);
+  if (fit === "none") list = list.filter((x) => !fitIds.has(x.id));
+  else if (fit === "has") list = list.filter((x) => fitIds.has(x.id));
   if (text) list = list.filter((x) => `${x.name} ${x.nameTranslate ?? ""} ${x.sku ?? ""}`.toLowerCase().includes(text));
 
   const key = (r: AbcRow): number | string => {
@@ -98,7 +106,7 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
   );
 
   const base = { days: String(days), ...(cls ? { cls } : {}) };
-  const keep = { ...(stockF ? { stock: stockF } : {}), ...(sp.sort ? { sort } : {}), ...(sp.dir ? { dir } : {}), ...(text ? { q: sp.q ?? "" } : {}), ...(sp.cover ? { cover: String(cover) } : {}) };
+  const keep = { ...(stockF ? { stock: stockF } : {}), ...(sp.sort ? { sort } : {}), ...(sp.dir ? { dir } : {}), ...(text ? { q: sp.q ?? "" } : {}), ...(sp.cover ? { cover: String(cover) } : {}), ...(fit ? { fit } : {}) };
   const href = (o: Record<string, string>) => `/reports/abc?${new URLSearchParams({ ...base, ...keep, ...o })}`;
   const sortLink = (k: SortKey) => href({ sort: k, dir: sort === k && dir === "desc" ? "asc" : "desc" });
   const arrow = (k: SortKey) => (sort === k ? (dir === "desc" ? " ↓" : " ↑") : "");
@@ -173,6 +181,15 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
                 {STOCKS[k]}
               </option>
             ))}
+          </select>
+        </label>
+        <label className="small">
+          Сумісність
+          <br />
+          <select name="fit" defaultValue={fit}>
+            <option value="">Будь-яка</option>
+            <option value="none">Ще не прив&apos;язано до моделей</option>
+            <option value="has">Є в базі сумісності</option>
           </select>
         </label>
         <label className="small">

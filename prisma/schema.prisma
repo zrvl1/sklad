@@ -555,11 +555,16 @@ model VehicleModel {
   years     String?
   engine    String? // двигун, напр. 163FML, 172FMM, 178F
   note      String?
+  /// Платформа (двигун/рама), на якій зібрана модель: її деталі підходять і цій моделі
+  platformId Int?
+  platform   VehicleModel?  @relation("Platform", fields: [platformId], references: [id], onDelete: SetNull)
+  members    VehicleModel[] @relation("Platform")
   createdAt DateTime      @default(now())
   parts     VehiclePart[]
   photos    FitmentPhoto[]
 
   @@index([brand, model])
+  @@index([platformId])
 }
 
 /// Деталь конкретної моделі: тип + параметри (за параметрами шукаємо аналоги в постачальників і зводимо сумісність)

@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { ua } from "@/lib/names";
 import { PART_TYPES, VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
-import { addParts, copyPartToVehicle, deletePart, deleteVehicle, updatePart, updateVehicle } from "../actions";
+import { addParts, attachToPlatform, copyPartToVehicle, deletePart, deleteVehicle, detachFromPlatform, updatePart, updateVehicle } from "../actions";
+import { PLATFORM_KIND } from "@/lib/fitmentGroups";
 import FitmentPhotos from "../FitmentPhotos";
 
 export default async function VehiclePage({
@@ -28,10 +29,25 @@ export default async function VehiclePage({
         orderBy: [{ type: "asc" }, { id: "asc" }],
       },
       photos: { select: { id: true }, orderBy: { createdAt: "asc" } },
+      platform: {
+        select: {
+          id: true,
+          brand: true,
+          model: true,
+          parts: { select: { id: true, type: true, params: true, oem: true, product: { select: { id: true, name: true, nameTranslate: true, sku: true } } }, orderBy: [{ type: "asc" }, { id: "asc" }] },
+        },
+      },
+      members: { select: { id: true, brand: true, model: true, years: true, kind: true }, orderBy: [{ brand: "asc" }, { model: "asc" }] },
     },
   });
   if (!v) notFound();
-  const allVehicles = await db.vehicleModel.findMany({ where: { id: { not: v.id } }, select: { id: true, brand: true, model: true }, orderBy: [{ brand: "asc" }, { model: "asc" }] });
+  const isPlatform = v.kind === PLATFORM_KIND;
+  const allVehicles = await db.vehicleModel.findMany({
+    where: { id: { not: v.id } },
+    select: { id: true, brand: true, model: true, kind: true, platformId: true },
+    orderBy: [{ brand: "asc" }, { model: "asc" }],
+  });
+  const platforms = allVehicles.filter((o) => o.kind === PLATFORM_KIND);
 
   // скільки інших моделей мають таку саму деталь (тип + параметри)
   const keys = v.parts.filter((p) => p.paramsKey).map((p) => ({ type: p.type, paramsKey: p.paramsKey! }));
@@ -54,6 +70,15 @@ export default async function VehiclePage({
         <h1 style={{ margin: 0 }}>{vehicleTitle(v)}</h1>
         <span className="badge">{v.kind}</span>
         {v.engine && <span className="badge">двигун {v.engine}</span>}
+        {v.platform && (
+          <Link className="badge" href={`/fitment/${v.platform.id}`}>
+            платформа {v.platform.brand} {v.platform.model}
+          </Link>
+        )}
+        <span className="spacer" />
+        <Link className="btn sm" href={`/fitment/parts?m=${encodeURIComponent(isPlatform ? v.model : `${v.brand} ${v.model}`)}`}>
+          Усі деталі {isPlatform ? "платформи" : "моделі"} з продажами
+        </Link>
       </div>
       {sp.msg && <div className="msg ok">{sp.msg}</div>}
       {sp.err && <div className="msg err">{sp.err}</div>}
@@ -64,6 +89,90 @@ export default async function VehiclePage({
         </div>
         <FitmentPhotos ids={v.photos.map((x) => x.id)} vehicleId={v.id} />
       </div>
+
+      {isPlatform && (
+        <div className="panel">
+          <b>Моделі на цій платформі ({v.members.length})</b>
+          <div className="small muted" style={{ margin: "4px 0 8px" }}>
+            Деталі, додані тут, автоматично підходять усім цим моделям. Деталі, які відрізняються (вилка, колеса, пластик), додавайте в саму модель.
+          </div>
+          {v.members.map((m) => (
+            <form key={m.id} action={detachFromPlatform} className="row" style={{ gap: 6, marginBottom: 4 }}>
+              <input type="hidden" name="id" value={m.id} />
+              <input type="hidden" name="back" value={`/fitment/${v.id}`} />
+              <Link href={`/fitment/${m.id}`}>
+                {m.brand} {m.model}
+                {m.years ? ` (${m.years})` : ""}
+              </Link>
+              <span className="small muted">{m.kind}</span>
+              <button className="btn sm">відв&apos;язати</button>
+            </form>
+          ))}
+          <form action={attachToPlatform} className="row" style={{ marginTop: 8, alignItems: "flex-start" }}>
+            <input type="hidden" name="platformId" value={v.id} />
+            <select name="vehicleIds" multiple size={6} style={{ minWidth: 260 }}>
+              {allVehicles
+                .filter((o) => o.kind !== PLATFORM_KIND && o.platformId !== v.id)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.brand} {o.model}
+                    {o.platformId ? " (інша платформа)" : ""}
+                  </option>
+                ))}
+            </select>
+            <div>
+              <button className="btn">Додати вибрані моделі</button>
+              <div className="small muted" style={{ marginTop: 4 }}>
+                Ctrl/Shift — вибрати кілька
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {v.platform && (
+        <div className="panel">
+          <div className="toolbar" style={{ marginBottom: 6 }}>
+            <b>
+              Деталі платформи {v.platform.brand} {v.platform.model} ({v.platform.parts.length})
+            </b>
+            <span className="small muted">підходять і цій моделі</span>
+            <span className="spacer" />
+            <Link className="btn sm" href={`/fitment/${v.platform.id}`}>
+              Відкрити платформу
+            </Link>
+          </div>
+          <table>
+            <tbody>
+              {v.platform.parts.map((p) => (
+                <tr key={p.id}>
+                  <td className="small">
+                    <b>{p.type}</b>
+                  </td>
+                  <td className="small">
+                    {p.params ?? "—"}
+                    {p.oem && <span className="muted"> · {p.oem}</span>}
+                  </td>
+                  <td className="small">
+                    {p.product ? (
+                      <Link href={`/products/${p.product.id}`}>
+                        {ua(p.product)} {p.product.sku ? `(${p.product.sku})` : ""}
+                      </Link>
+                    ) : (
+                      <span className="muted">товар не прив&apos;язано</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+              {!v.platform.parts.length && (
+                <tr>
+                  <td className="muted small">У платформи ще немає деталей.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <datalist id="part-types">
         {PART_TYPES.map((t) => (
@@ -210,6 +319,19 @@ export default async function VehiclePage({
             Двигун
             <input name="engine" defaultValue={v.engine ?? ""} style={{ width: 120 }} />
           </label>
+          {!isPlatform && (
+            <label>
+              Платформа
+              <select name="platformId" defaultValue={v.platformId ?? ""}>
+                <option value="">—</option>
+                {platforms.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.brand} {o.model}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Примітка
             <input name="note" defaultValue={v.note ?? ""} />
