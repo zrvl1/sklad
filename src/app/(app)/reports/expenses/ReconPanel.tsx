@@ -23,6 +23,53 @@ export default async function ReconPanel() {
   const now = new Date();
   const mv = last ? await movesBetween(new Date(last.at), now) : null;
   const exp = last && mv ? expectedFrom(last, mv) : null;
+  // що увійшло в останню звірку (між передостанньою і останньою) — щоб звірити з випискою банку
+  const prev = list.length > 1 ? list[list.length - 2] : null;
+  const lastMv = prev && last ? await movesBetween(new Date(prev.at), new Date(last.at)) : null;
+  const Breakdown = ({ m, title }: { m: NonNullable<typeof mv>; title: string }) => (
+    <details style={{ margin: "8px 0" }}>
+      <summary className="small">{title}</summary>
+      {RECON_ACCOUNTS.map((a) => {
+        const os = m.orders.filter((o) => o.acc === a.key).sort((x, y) => +new Date(x.seenAt) - +new Date(y.seenAt));
+        const ls = m.lines.filter((l) => l.acc === a.key);
+        if (!os.length && !ls.length) return null;
+        return (
+          <div key={a.key} style={{ marginTop: 8 }}>
+            <b className="small">{a.name}</b>
+            <table className="small">
+              <tbody>
+                {os.map((o) => (
+                  <tr key={o.id}>
+                    <td>Заявка {o.id}</td>
+                    <td className="muted">{o.payMethod ?? "—"}</td>
+                    <td className="muted">
+                      «Продаж» з {fmtAt(new Date(o.seenAt).toISOString())}
+                      {o.saleDate ? ` · дата продажу ${new Date(o.saleDate).toLocaleDateString("uk-UA", { timeZone: "Europe/Kyiv" })}` : ""}
+                    </td>
+                    <td className="num">+{money(o.amount)}</td>
+                  </tr>
+                ))}
+                {ls.map((l, i) => (
+                  <tr key={`l${i}`}>
+                    <td colSpan={3}>
+                      {l.text} <span className="muted">· внесено {fmtAt(new Date(l.when).toISOString())}</span>
+                    </td>
+                    <td className="num">{l.amount ? money(l.amount) : "переказ"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
+      {m.orders.some((o) => !o.acc) && (
+        <div className="small" style={{ marginTop: 8 }}>
+          Без способу оплати: {m.orders.filter((o) => !o.acc).map((o) => `${o.id} (${money(o.amount)})`).join(", ")}
+        </div>
+      )}
+      <p className="muted small">Звірте з випискою: що прийшло на рахунок за цей час, але чого немає в списку (і навпаки), — і є різниця.</p>
+    </details>
+  );
 
   return (
     <div className="panel" id="recon">
@@ -86,6 +133,7 @@ export default async function ReconPanel() {
               })()}
             </tbody>
           </table>
+          {lastMv && prev && <Breakdown m={lastMv} title={`Що враховано між звірками ${fmtAt(prev.at)} і ${fmtAt(last.at)} (посилки, витрати, перекази)`} />}
           <p className="muted small">
             Невелика різниця на NovaPay або картці (1–3%) — це зазвичай комісії NovaPay/Prom. Більша — шукайте незаписану витрату, переказ або заявку без
             статусу «Продаж».

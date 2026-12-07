@@ -82,18 +82,20 @@ export type Moves = {
   transferOut: Record<AccKey, number>;
   unassigned: number; // постачальникам, витрати без рахунку (мінус)
   lines: { when: Date; text: string; acc: AccKey | null; amount: number }[];
+  /** заявки, що стали «Продаж» за період: для звірки з випискою */
+  orders: { id: number; amount: number; payMethod: string | null; acc: AccKey | null; seenAt: Date; saleDate: Date | null }[];
 };
 
 const zero = () => Object.fromEntries(KEYS.map((k) => [k, 0])) as Record<AccKey, number>;
 
 /** Рух грошей між двома моментами */
 export async function movesBetween(from: Date, to: Date): Promise<Moves> {
-  const m: Moves = { received: zero(), receivedCount: zero(), receivedUnknown: 0, out: zero(), inn: zero(), transferOut: zero(), unassigned: 0, lines: [] };
+  const m: Moves = { received: zero(), receivedCount: zero(), receivedUnknown: 0, out: zero(), inn: zero(), transferOut: zero(), unassigned: 0, lines: [], orders: [] };
   const sf = await saleStatusFilter();
   const [orders, money, payments, receipts] = await Promise.all([
     db.sdOrder.findMany({
       where: { ...sf, saleSeenAt: { gt: from, lte: to } },
-      select: { id: true, amount: true, payMethod: true, saleSeenAt: true },
+      select: { id: true, amount: true, payMethod: true, saleSeenAt: true, saleDate: true },
     }),
     db.expense.findMany({ where: { createdAt: { gt: from, lte: to } }, orderBy: { createdAt: "asc" } }),
     db.supplierPayment.findMany({ where: { createdAt: { gt: from, lte: to } }, include: { supplier: { select: { name: true } } } }),
@@ -108,6 +110,7 @@ export async function movesBetween(from: Date, to: Date): Promise<Moves> {
       m.received[k] += o.amount;
       m.receivedCount[k]++;
     } else m.receivedUnknown += o.amount;
+    m.orders.push({ id: o.id, amount: o.amount, payMethod: o.payMethod, acc: k, seenAt: o.saleSeenAt!, saleDate: o.saleDate });
   }
   for (const e of money) {
     if (e.category === "Курсова різниця") continue; // це облік, не рух грошей (оплата постачальнику врахована окремо)
