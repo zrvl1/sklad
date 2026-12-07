@@ -23,6 +23,12 @@ export default async function ReconPanel() {
   const now = new Date();
   const mv = last ? await movesBetween(new Date(last.at), now) : null;
   const exp = last && mv ? expectedFrom(last, mv) : null;
+  // накопичена різниця за місяць: зарахування «пізніше, ніж забрали посилку» між звірками гасить саме себе,
+  // а незаписані витрати, комісії чи втрати — накопичуються
+  const monthKey = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }).slice(0, 7);
+  const thisMonth = last ? list.filter((r) => r.expected && monthKey(r.at) === monthKey(last.at)) : [];
+  const cum = (k: string) => thisMonth.reduce((sum, r) => sum + ((r.actual as Record<string, number>)[k] ?? 0) - ((r.expected as Record<string, number>)[k] ?? 0), 0);
+  const cumAll = thisMonth.reduce((sum, r) => sum + RECON_ACCOUNTS.reduce((x, a) => x + (r.actual[a.key] ?? 0) - (r.expected?.[a.key] ?? 0), 0) - (r.unassigned ?? 0), 0);
   // що увійшло в останню звірку (між передостанньою і останньою) — щоб звірити з випискою банку
   const prev = list.length > 1 ? list[list.length - 2] : null;
   const lastMv = prev && last ? await movesBetween(new Date(prev.at), new Date(last.at)) : null;
@@ -93,6 +99,7 @@ export default async function ReconPanel() {
                 <th className="num">Мало бути</th>
                 <th className="num">Було фактично</th>
                 <th>Різниця</th>
+                <th>За місяць ({thisMonth.length} зв.)</th>
               </tr>
             </thead>
             <tbody>
@@ -106,6 +113,9 @@ export default async function ReconPanel() {
                     <td className="num">{money(f)}</td>
                     <td>
                       <Diff v={f - e} />
+                    </td>
+                    <td>
+                      <Diff v={cum(a.key)} />
                     </td>
                   </tr>
                 );
@@ -128,6 +138,9 @@ export default async function ReconPanel() {
                     <td>
                       <Diff v={f - e} />
                     </td>
+                    <td>
+                      <Diff v={cumAll} />
+                    </td>
                   </tr>
                 );
               })()}
@@ -135,6 +148,8 @@ export default async function ReconPanel() {
           </table>
           {lastMv && prev && <Breakdown m={lastMv} title={`Що враховано між звірками ${fmtAt(prev.at)} і ${fmtAt(last.at)} (посилки, витрати, перекази)`} />}
           <p className="muted small">
+            «За місяць» — сума різниць усіх звірок цього місяця. NovaPay зараховує післяплати пачками й пізніше, ніж посилку забрали: тому одна звірка
+            може показати «не вистачає», а наступна — стільки ж «зайве». Якщо за місяць близько нуля (або невеликий мінус на комісію) — усе гаразд.
             Невелика різниця на NovaPay або картці (1–3%) — це зазвичай комісії NovaPay/Prom. Більша — шукайте незаписану витрату, переказ або заявку без
             статусу «Продаж».
           </p>
