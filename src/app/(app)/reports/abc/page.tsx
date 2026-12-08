@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { requirePerm } from "@/lib/auth";
 import { abcRows, type AbcRow } from "@/lib/demand";
 import { ua } from "@/lib/names";
@@ -8,10 +9,11 @@ import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-type SP = Promise<{ days?: string; cls?: string; stock?: string; sort?: string; dir?: string; q?: string; cover?: string; fit?: string }>;
+type SP = Promise<{ days?: string; cls?: string; stock?: string; sort?: string; dir?: string; q?: string; cover?: string; fit?: string; cat?: string }>;
 const COLORS: Record<string, string> = { A: "#e5f4e4", B: "#f9eeda", C: "#f0efec" };
 
 const SORTS = {
+  cat: "Категорія, далі продано шт",
   profit: "Прибуток",
   qty: "Продано, шт",
   revenue: "Виручка",
@@ -39,6 +41,8 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
   const cover = Math.min(Math.max(Number(sp.cover) || 30, 7), 180);
 
   const fit = sp.fit === "none" || sp.fit === "has" ? sp.fit : "";
+  const cat = (sp.cat ?? "").trim();
+  const catOf = (r: AbcRow) => r.categoryName?.trim() || "Без категорії";
   const [rows, linked] = await Promise.all([
     abcRows(days),
     fit ? db.vehiclePart.findMany({ where: { productId: { not: null } }, select: { product: { select: { id: true, baseProductId: true } } } }) : Promise.resolve([]),
@@ -68,6 +72,11 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
   if (fit === "none") list = list.filter((x) => !fitIds.has(x.id));
   else if (fit === "has") list = list.filter((x) => fitIds.has(x.id));
   if (text) list = list.filter((x) => `${x.name} ${x.nameTranslate ?? ""} ${x.sku ?? ""}`.toLowerCase().includes(text));
+  // категорії для фільтра — з урахуванням інших фільтрів, крім самої категорії
+  const catCounts = new Map<string, number>();
+  for (const x of list) catCounts.set(catOf(x), (catCounts.get(catOf(x)) ?? 0) + 1);
+  const catOptions = [...catCounts.entries()].sort((a, b) => a[0].localeCompare(b[0], "uk"));
+  if (cat) list = list.filter((x) => catOf(x) === cat);
 
   const key = (r: AbcRow): number | string => {
     const c = calc(r);
@@ -91,6 +100,8 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
     }
   };
   list = [...list].sort((a, b) => {
+    // за категорією (А→Я), усередині — що більше продається, то вище
+    if (sort === "cat") return catOf(a).localeCompare(catOf(b), "uk") * (dir === "asc" ? -1 : 1) || b.qty - a.qty || calc(b).needSum - calc(a).needSum;
     const ka = key(a),
       kb = key(b);
     const d = typeof ka === "string" ? ka.localeCompare(String(kb), "uk") : ka - (kb as number);
@@ -105,8 +116,23 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
     { qty: 0, profit: 0, revenue: 0, value: 0, need: 0, needN: 0 }
   );
 
+  // підсумки по категоріях для заголовків груп
+  const catTot = new Map<string, { n: number; qty: number; needN: number; need: number }>();
+  for (const r of list) {
+    const c = calc(r);
+    const t = catTot.get(catOf(r)) ?? { n: 0, qty: 0, needN: 0, need: 0 };
+    t.n++;
+    t.qty += r.qty;
+    if (c.needQty > 0) {
+      t.needN++;
+      t.need += c.needSum;
+    }
+    catTot.set(catOf(r), t);
+  }
+  const shown = list.slice(0, sort === "cat" ? 2000 : 500);
+
   const base = { days: String(days), ...(cls ? { cls } : {}) };
-  const keep = { ...(stockF ? { stock: stockF } : {}), ...(sp.sort ? { sort } : {}), ...(sp.dir ? { dir } : {}), ...(text ? { q: sp.q ?? "" } : {}), ...(sp.cover ? { cover: String(cover) } : {}), ...(fit ? { fit } : {}) };
+  const keep = { ...(stockF ? { stock: stockF } : {}), ...(sp.sort ? { sort } : {}), ...(sp.dir ? { dir } : {}), ...(text ? { q: sp.q ?? "" } : {}), ...(sp.cover ? { cover: String(cover) } : {}), ...(fit ? { fit } : {}), ...(cat ? { cat } : {}) };
   const href = (o: Record<string, string>) => `/reports/abc?${new URLSearchParams({ ...base, ...keep, ...o })}`;
   const sortLink = (k: SortKey) => href({ sort: k, dir: sort === k && dir === "desc" ? "asc" : "desc" });
   const arrow = (k: SortKey) => (sort === k ? (dir === "desc" ? " ↓" : " ↑") : "");
@@ -193,6 +219,19 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
           </select>
         </label>
         <label className="small">
+          Категорія
+          <br />
+          <select name="cat" defaultValue={cat} style={{ maxWidth: 240 }}>
+            <option value="">Усі категорії</option>
+            {cat && !catCounts.has(cat) ? <option value={cat}>{cat}</option> : null}
+            {catOptions.map(([c, n]) => (
+              <option key={c} value={c}>
+                {c} ({n})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="small">
           Сортувати
           <br />
           <select name="sort" defaultValue={sort}>
@@ -266,18 +305,36 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
           </tr>
         </thead>
         <tbody>
-          {list.slice(0, 500).map((r) => {
+          {shown.map((r, i) => {
             const img = mainImage(r.images);
             const c = calc(r);
+            const groupStart = sort === "cat" && (i === 0 || catOf(shown[i - 1]) !== catOf(r));
+            const gt = catTot.get(catOf(r));
             return (
-              <tr key={r.id}>
+              <Fragment key={r.id}>
+              {groupStart && gt ? (
+                <tr>
+                  <td colSpan={11} style={{ background: "#eef2f7", fontWeight: 600 }}>
+                    <Link href={href({ cat: catOf(r) })}>{catOf(r)}</Link>
+                    <span className="muted small" style={{ fontWeight: 400 }}>
+                      {" "}
+                      · {gt.n} тов. · продано {gt.qty} шт
+                      {gt.needN > 0 ? ` · дозамовити ${gt.needN} тов. на ${money(gt.need)}` : ""}
+                    </span>
+                  </td>
+                </tr>
+              ) : null}
+              <tr>
                 <td style={{ background: COLORS[r.cls], textAlign: "center" }}>
                   <b>{r.cls}</b>
                 </td>
                 <td>{img ? <img src={img} alt="" loading="lazy" style={{ width: 40, height: 40, objectFit: "contain", background: "#fff", borderRadius: 6 }} /> : null}</td>
                 <td>
                   <Link href={`/products/${r.id}`}>{ua(r)}</Link>
-                  <div className="muted small">{r.sku}</div>
+                  <div className="muted small">
+                    {r.sku}
+                    {sort !== "cat" && r.categoryName ? ` · ${r.categoryName}` : ""}
+                  </div>
                 </td>
                 <td className="num">{r.qty}</td>
                 <td className="num">{money(r.revenue)}</td>
@@ -301,11 +358,12 @@ export default async function AbcPage({ searchParams }: { searchParams: SP }) {
                 </td>
                 <td className="num">{money(r.stockValue)}</td>
               </tr>
+              </Fragment>
             );
           })}
         </tbody>
       </table>
-      {list.length > 500 ? <p className="muted small">Показано перші 500 із {list.length}.</p> : null}
+      {list.length > shown.length ? <p className="muted small">Показано перші {shown.length} із {list.length}.</p> : null}
     </>
   );
 }

@@ -65,6 +65,7 @@ export type ReorderRow = {
   sku: string | null;
   images: string | null;
   supplierName: string | null;
+  categoryName: string | null;
   cost: number;
   stock: number;
   sold30: number;
@@ -89,7 +90,7 @@ export async function reorderRows() {
     stockByProduct(),
     db.product.findMany({
       where: { deletedAt: null, baseProductId: null },
-      select: { id: true, name: true, nameTranslate: true, sku: true, images: true, supplierName: true, cost: true, minStock: true },
+      select: { id: true, name: true, nameTranslate: true, sku: true, images: true, supplierName: true, categoryName: true, cost: true, minStock: true },
     }),
   ]);
   const rows: ReorderRow[] = products.map((p) => {
@@ -122,6 +123,7 @@ export type AbcRow = {
   nameTranslate: string | null;
   sku: string | null;
   images: string | null;
+  categoryName: string | null;
   qty: number;
   revenue: number;
   profit: number;
@@ -140,7 +142,7 @@ export async function abcRows(days = 90) {
     stockByProduct(),
     db.product.findMany({
       where: { deletedAt: null, baseProductId: null },
-      select: { id: true, name: true, nameTranslate: true, sku: true, images: true, cost: true },
+      select: { id: true, name: true, nameTranslate: true, sku: true, images: true, categoryName: true, cost: true },
     }),
   ]);
   const withSales = products
@@ -157,7 +159,7 @@ export async function abcRows(days = 90) {
     const before = cum;
     cum += share;
     const cls: AbcRow["cls"] = x.profit <= 0 ? "C" : before < 80 ? "A" : before < 95 ? "B" : "C";
-    return { id: x.id, name: x.name, nameTranslate: x.nameTranslate, sku: x.sku, images: x.images, qty: x.qty, revenue: x.revenue, profit: x.profit, share, cum, cls, stock: x.stock, stockValue: x.stockValue, cost: x.cost };
+    return { id: x.id, name: x.name, nameTranslate: x.nameTranslate, sku: x.sku, images: x.images, categoryName: x.categoryName, qty: x.qty, revenue: x.revenue, profit: x.profit, share, cum, cls, stock: x.stock, stockValue: x.stockValue, cost: x.cost };
   });
   return rows;
 }

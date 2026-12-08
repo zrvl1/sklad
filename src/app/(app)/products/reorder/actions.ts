@@ -30,7 +30,11 @@ export async function saveMins(formData: FormData) {
   const changed = await saveMinsFrom(formData);
   await logAction(user.id, "min-stock", "product", null, `змінено ${changed}`);
   revalidatePath("/products/reorder");
-  redirect(`/products/reorder?${new URLSearchParams({ f: String(formData.get("f") ?? ""), msg: `Мінімальні залишки збережено: ${changed}` })}`);
+  const keep: Record<string, string> = { f: String(formData.get("f") ?? "") };
+  if (formData.get("g") === "cat") keep.g = "cat";
+  const cat = String(formData.get("cat") ?? "");
+  if (cat) keep.cat = cat;
+  redirect(`/products/reorder?${new URLSearchParams({ ...keep, msg: `Мінімальні залишки збережено: ${changed}` })}`);
 }
 
 export async function saveReorderSettings(formData: FormData) {
