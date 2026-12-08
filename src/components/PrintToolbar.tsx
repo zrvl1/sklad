@@ -3,7 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { LABEL_TEMPLATES } from "@/lib/labels";
-import { saveLabelOffset } from "@/app/print/labels/actions";
+import { saveLabelOffset, saveLabelOption } from "@/app/print/labels/actions";
 
 /**
  * Панель над етикетками (на папері не друкується): шаблон, комірка на наліпці, калібрування зсуву, друк.
@@ -15,12 +15,16 @@ export default function PrintToolbar({
   truncated = false,
   offset,
   pageW,
+  showPrice = true,
+  showFit = true,
 }: {
   count: number;
   showTemplates?: boolean;
   truncated?: boolean;
   offset?: { x: number; y: number };
   pageW?: number;
+  showPrice?: boolean;
+  showFit?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -87,6 +91,34 @@ export default function PrintToolbar({
         {showTemplates && (
           <label className="check">
             <input type="checkbox" checked={sp.get("cell") === "1"} onChange={(e) => setParam("cell", e.target.checked ? "1" : null)} /> комірка на наліпці
+          </label>
+        )}
+        {showTemplates && (
+          <label className="check" title="Запам'ятовується для наступних друків">
+            <input
+              type="checkbox"
+              checked={showPrice}
+              onChange={(e) => {
+                const on = e.target.checked;
+                saveLabelOption("price", on).catch(() => {});
+                setParam("price", on ? "1" : "0");
+              }}
+            />{" "}
+            ціна
+          </label>
+        )}
+        {showTemplates && (
+          <label className="check" title="Марки техніки з назви, карток-комплектів і бази сумісності — якщо їх дві й більше. Запам'ятовується.">
+            <input
+              type="checkbox"
+              checked={showFit}
+              onChange={(e) => {
+                const on = e.target.checked;
+                saveLabelOption("fit", on).catch(() => {});
+                setParam("fit", on ? "1" : "0");
+              }}
+            />{" "}
+            «Підходить: марки»
           </label>
         )}
         <button className="btn primary" onClick={() => window.print()}>

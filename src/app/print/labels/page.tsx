@@ -8,6 +8,7 @@ import { finalPrice, getSetting } from "@/lib/util";
 import { getRates, toUah } from "@/lib/currency";
 import Barcode from "@/components/Barcode";
 import PrintToolbar from "@/components/PrintToolbar";
+import { compatBrands } from "@/lib/labelBrands";
 
 type SP = Promise<{
   items?: string; // "id:к-сть,id:к-сть"
@@ -19,6 +20,8 @@ type SP = Promise<{
   tpl?: string;
   cell?: string; // показувати комірку на наліпці
   test?: string; // тестова наліпка для налаштування принтера
+  price?: string; // 1/0 — ціна на наліпці (без параметра — як збережено)
+  fit?: string; // 1/0 — рядок «Підходить: марки» (без параметра — як збережено)
 }>;
 
 const MAX_LABELS = 2000;
@@ -86,6 +89,13 @@ export default async function PrintLabels({ searchParams }: { searchParams: SP }
     for (const pc of pcs) if (!cellOf.has(pc.productId)) cellOf.set(pc.productId, pc.cell.code);
     if (sp.test) cellOf.set(0, "A-01-2");
   }
+
+  // Ціна й сумісні марки: параметр у посиланні або збережений вибір (за замовчуванням — ціна є, марки є)
+  const [savedPrice, savedFit] = await Promise.all([getSetting("labelShowPrice"), getSetting("labelShowFit")]);
+  const showPrice = sp.price ? sp.price === "1" : savedPrice !== "0";
+  const showFit = sp.fit ? sp.fit === "1" : savedFit !== "0";
+  const brandsOf = showFit ? await compatBrands(products.map((p) => p.id).filter(Boolean)) : new Map<number, string[]>();
+  if (sp.test && showFit) brandsOf.set(0, ["Lifan", "Musstang", "Kovi"]);
 
   const byId = new Map(products.map((p) => [p.id, p]));
   const labels: { key: string; p: Product }[] = [];
@@ -158,12 +168,15 @@ export default async function PrintLabels({ searchParams }: { searchParams: SP }
         .label .sku { font-size: 6.5pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .label .cell { font-size: 6.5pt; font-weight: 700; border: 0.2mm solid #000; padding: 0 0.6mm; margin-left: 1mm; }
         .label.compact .name { margin-bottom: 1.5mm; }
+        .label .fit { font-size: 6pt; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .label.compact .fit { margin-top: -1mm; }
+        .label.compact.hasfit .name { -webkit-line-clamp: 2; margin-bottom: 1mm; }
         .label .bc { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
         @media print { .no-print { display: none !important; } }
       `}</style>
 
       <Suspense>
-        <PrintToolbar count={labels.length} truncated={truncated} offset={offset} pageW={bigX ? pageW : undefined} />
+        <PrintToolbar count={labels.length} truncated={truncated} offset={offset} pageW={bigX ? pageW : undefined} showPrice={showPrice} showFit={showFit} />
       </Suspense>
 
       {labels.length === 0 && <p style={{ padding: 20 }}>Немає товарів для друку.</p>}
@@ -172,21 +185,26 @@ export default async function PrintLabels({ searchParams }: { searchParams: SP }
         {labels.map(({ key, p }) => {
           const fp = finalPrice(p);
           const cell = cellOf.get(p.id);
+          const brands = brandsOf.get(p.id);
+          const fit = brands ? <div className="fit">Підходить: {brands.join(" · ")}</div> : null;
           if (t.compact) {
-            // 40×25: назва (2 рядки) → штрихкод → артикул [комірка] … ціна
+            // 40×25: назва (2–3 рядки) → [Підходить: марки] → штрихкод → артикул [комірка] … [ціна]
             return (
-              <div className="label compact" key={key}>
+              <div className={`label compact${brands ? " hasfit" : ""}`} key={key}>
                 <div className="name">{ua(p)}</div>
-                <div className="bc">{p.barcode ? <Barcode value={p.barcode} moduleMm={0.25} barMm={5} textMm={1.8} /> : null}</div>
+                {fit}
+                <div className="bc">{p.barcode ? <Barcode value={p.barcode} moduleMm={0.25} barMm={brands ? 4.5 : 5} textMm={1.8} /> : null}</div>
                 <div className="bottom">
-                  <span className="sku">
+                  <span className="sku" style={showPrice ? undefined : { fontSize: "7.5pt", fontWeight: 700 }}>
                     {p.sku ?? ""}
                     {cell && <span className="cell">{cell}</span>}
                   </span>
-                  <span style={{ textAlign: "right" }}>
-                    {fp.old !== null && <span className="old">{priceText(fp.old)} </span>}
-                    <span className="price">{priceText(fp.price)}</span>
-                  </span>
+                  {showPrice && (
+                    <span style={{ textAlign: "right" }}>
+                      {fp.old !== null && <span className="old">{priceText(fp.old)} </span>}
+                      <span className="price">{priceText(fp.price)}</span>
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -194,10 +212,13 @@ export default async function PrintLabels({ searchParams }: { searchParams: SP }
           return (
             <div className="label" key={key}>
               <div className="name">{ua(p)}</div>
-              <div className="prices">
-                {fp.old !== null && <span className="old">{priceText(fp.old)}</span>}
-                <span className="price">{priceText(fp.price)}</span>
-              </div>
+              {fit}
+              {showPrice && (
+                <div className="prices">
+                  {fp.old !== null && <span className="old">{priceText(fp.old)}</span>}
+                  <span className="price">{priceText(fp.price)}</span>
+                </div>
+              )}
               {t.barcodeH > 0 && p.barcode ? (
                 <Barcode value={p.barcode} moduleMm={t.w >= 50 ? 0.375 : 0.25} barMm={t.w >= 50 ? 12 : 9} textMm={t.w >= 50 ? 2.8 : 2.2} />
               ) : null}
