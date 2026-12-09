@@ -246,7 +246,7 @@ async function Drafts({ all }: { all: boolean }) {
               </label>
             </div>
             {(d.descUa || d.descRu) && (
-              <div className="grid2" style={{ marginTop: 8 }}>
+              <div style={{ marginTop: 8, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <div className="small muted" style={{ marginBottom: 4 }}>Опис UA (новий)</div>
                   <HtmlField name={`descUa_${id}`} defaultValue={d.descUa ?? ""} minHeight={200} />
