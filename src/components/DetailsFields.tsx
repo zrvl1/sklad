@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ParamsEditor, { type Param } from "./ParamsEditor";
+import HtmlEditor from "./HtmlEditor";
 import { translateKeywords } from "@/lib/ruua";
 import { translateTexts } from "./translateClient";
 
@@ -152,27 +153,26 @@ export default function DetailsFields({
         {trBusy && <span className="small muted">перекладаю…</span>}
         {trErr && <span className="small" style={{ color: "var(--err)" }}>{trErr}</span>}
       </div>
-      <label>
-        Опис російською (RU; можна HTML)
-        <textarea
+      <div>
+        <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 4 }}>Опис російською (RU)</div>
+        <HtmlEditor
           name="description"
-          rows={6}
           value={desc}
-          onChange={(e) => {
-            setDesc(e.target.value);
+          onChange={(v) => {
+            setDesc(v);
             setTouched(true);
           }}
         />
-      </label>
-      <label>
-        <span className="row" style={{ justifyContent: "space-between" }}>
+      </div>
+      <div>
+        <div className="row" style={{ justifyContent: "space-between", fontSize: 13, color: "var(--muted)", marginBottom: 4 }}>
           <span>Опис українською (UA) — порожньо: перекладеться при збереженні</span>
           <button type="button" className="btn sm" onClick={() => setDescTr(desc)} disabled={!desc}>
             скопіювати з RU
           </button>
-        </span>
-        <textarea name="descriptionTranslate" rows={4} value={descTr} onChange={(e) => setDescTr(e.target.value)} />
-      </label>
+        </div>
+        <HtmlEditor name="descriptionTranslate" value={descTr} onChange={setDescTr} minHeight={110} />
+      </div>
       <label>
         Пошукові запити RU (через кому)
         <input name="keywords" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="колодки на мотоцикл, тормозные колодки Lifan…" />
