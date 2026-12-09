@@ -52,10 +52,26 @@ export async function saveDetected(formData: FormData) {
       return null;
     }
     const brand = String(formData.get(`nb_${idx}`) ?? "").trim();
-    const model = String(formData.get(`nm_${idx}`) ?? "").trim();
+    let model = String(formData.get(`nm_${idx}`) ?? "").trim();
     const kindRaw = String(formData.get(`nk_${idx}`) ?? "");
     const kind = VEHICLE_KINDS.includes(kindRaw) ? kindRaw : "мотоцикл";
-    const alias = String(formData.get(`na_${idx}`) ?? "").trim() || null;
+    const aliasList = String(formData.get(`na_${idx}`) ?? "")
+      .split(",")
+      .map((a) => a.trim())
+      .filter(Boolean);
+    // «CityR 150 (LF150-2E)» у полі моделі: код з дужок → інші назви, модель — без нього
+    model = model
+      .replace(/\(([^)]+)\)/g, (m, inner: string) => {
+        const t = inner.trim();
+        if (/\d/.test(t) && /[A-Za-z]/.test(t) && !/^20\d{2}$/.test(t)) {
+          aliasList.push(...t.split(/[,;]/).map((x) => x.trim()).filter(Boolean));
+          return " ";
+        }
+        return m;
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+    const alias = [...new Set(aliasList)].join(", ") || null;
     if (!brand || !model) {
       created.set(ref, null);
       return null;
@@ -63,8 +79,10 @@ export async function saveDetected(formData: FormData) {
     let v = findKnown(brand, model, kind);
     if (v) {
       // модель уже є (виправили назву на існуючу) — лише допишемо заводський код
-      if (alias && !(v.aliases ?? "").split(",").some((a) => norm(a) === norm(alias))) {
-        const aliases = [v.aliases, alias].filter(Boolean).join(", ");
+      const have = (v.aliases ?? "").split(",").map((a) => norm(a));
+      const add = aliasList.filter((a) => !have.includes(norm(a)));
+      if (add.length) {
+        const aliases = [v.aliases, ...add].filter(Boolean).join(", ");
         await db.vehicleModel.update({ where: { id: v.id }, data: { aliases } });
         v.aliases = aliases;
       }
