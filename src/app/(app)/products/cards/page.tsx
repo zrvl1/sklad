@@ -1,13 +1,14 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
-import { cardgenConfigured, draftData } from "@/lib/cardgen";
-import { applySelected, generateSelected, skipDraft } from "./actions";
+import { cardgenConfigured, draftData, productContext } from "@/lib/cardgen";
+import { applySelected, exportForClaude, generateSelected, importDrafts, skipDraft } from "./actions";
+import CopyBox from "@/components/CopyBox";
 import HtmlField from "@/components/HtmlField";
 
 export const maxDuration = 300;
 
-type SP = Promise<{ q?: string; cat?: string; view?: string; msg?: string; all?: string; old?: string }>;
+type SP = Promise<{ q?: string; cat?: string; view?: string; msg?: string; all?: string; old?: string; ids?: string }>;
 
 const len = (s: string, max: number) => (
   <span className="muted" style={{ color: s.length > max ? "var(--danger, #c0392b)" : undefined }}>
@@ -18,7 +19,7 @@ const len = (s: string, max: number) => (
 export default async function CardsPage({ searchParams }: { searchParams: SP }) {
   await requirePerm("products.edit");
   const sp = await searchParams;
-  const view = sp.view === "drafts" ? "drafts" : "pick";
+  const view = sp.view === "drafts" ? "drafts" : sp.view === "export" ? "export" : sp.view === "import" ? "import" : "pick";
   const q = (sp.q ?? "").trim().toLowerCase();
   const counts = await db.cardDraft.groupBy({ by: ["status"], _count: { _all: true } });
   const cnt = (s: string) => counts.find((c) => c.status === s)?._count._all ?? 0;
@@ -37,8 +38,8 @@ export default async function CardsPage({ searchParams }: { searchParams: SP }) 
       </p>
       {!cardgenConfigured() && (
         <div className="msg">
-          Кнопка «Згенерувати» працює, коли у Vercel задано ANTHROPIC_API_KEY. Без нього — попросіть Claude в основній розмові «згенеруй картки»: чернетки
-          з'являться у вкладці 2.
+          Ключа ANTHROPIC_API_KEY у Vercel немає, тож безкоштовно так: виберіть товари → «Дані для Claude» → скопіюйте й надішліть Claude в
+          розмові → його відповідь вставте у «Вставити чернетки» → перегляньте й застосуйте.
         </div>
       )}
       <div className="toolbar">
@@ -48,11 +49,26 @@ export default async function CardsPage({ searchParams }: { searchParams: SP }) 
         <Link className={`btn sm${view === "drafts" ? " primary" : ""}`} href="/products/cards?view=drafts">
           2. Переглянути й застосувати ({cnt("draft")})
         </Link>
+        <Link className={`btn sm${view === "import" ? " primary" : ""}`} href="/products/cards?view=import">
+          Вставити чернетки від Claude
+        </Link>
         <span className="muted small">
           застосовано: {cnt("applied")} · відкинуто: {cnt("skipped")}
         </span>
       </div>
-      {view === "pick" ? <Pick q={q} cat={sp.cat ?? ""} all={sp.all === "1"} oldDesc={sp.old === "1"} /> : <Drafts all={sp.all === "1"} />}
+      {view === "pick" ? (
+        <Pick q={q} cat={sp.cat ?? ""} all={sp.all === "1"} oldDesc={sp.old === "1"} />
+      ) : view === "export" ? (
+        <Export ids={(sp.ids ?? "").split(",").map(Number).filter(Boolean)} />
+      ) : view === "import" ? (
+        <form action={importDrafts}>
+          <p className="small muted">Вставте відповідь Claude — JSON-масив чернеток (можна разом з текстом навколо, зайве відкинеться).</p>
+          <textarea name="json" rows={16} style={{ width: "100%", fontFamily: "monospace", fontSize: 12 }} placeholder='[{"id": 47, "nameUa": "…", "descUa": "<p>…</p>", …}]' />
+          <button className="btn primary">Додати чернетки</button>
+        </form>
+      ) : (
+        <Drafts all={sp.all === "1"} />
+      )}
     </>
   );
 }
@@ -142,7 +158,12 @@ async function Pick({ q, cat, all, oldDesc }: { q: string; cat: string; all: boo
             ))}
           </tbody>
         </table>
-        <button className="btn primary">Згенерувати для вибраних</button>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn primary">Згенерувати для вибраних</button>
+          <button className="btn" formAction={exportForClaude} title="Без ключа API: дані товарів, щоб надіслати Claude в розмові">
+            Дані для Claude (безкоштовно)
+          </button>
+        </div>
       </form>
     </>
   );
@@ -247,5 +268,20 @@ async function Drafts({ all }: { all: boolean }) {
       })}
       <button className="btn primary">Застосувати вибрані</button>
     </form>
+  );
+}
+
+async function Export({ ids }: { ids: number[] }) {
+  if (!ids.length) return <p className="muted">Не вибрано товарів.</p>;
+  const ctx = await productContext(ids);
+  const text = `Згенеруй картки (назва, запити й опис для сайту) для цих товарів Crane-Moto за правилами генератора. Відповідь — JSON-масив чернеток.\n\n${JSON.stringify(ctx)}`;
+  return (
+    <>
+      <p className="small">
+        Товарів: <b>{ctx.length}</b>. Скопіюйте й надішліть Claude в розмові. Його відповідь вставте у{" "}
+        <Link href="/products/cards?view=import">«Вставити чернетки від Claude»</Link>.
+      </p>
+      <CopyBox text={text} rows={12} />
+    </>
   );
 }

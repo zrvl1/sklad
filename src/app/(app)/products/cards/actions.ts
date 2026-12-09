@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { buildSearch, logAction } from "@/lib/util";
 import { isSalesDriveConfigured, productToSd, sdUpdateProducts } from "@/lib/salesdrive";
-import { cleanDescHtml, draftData, generateCards, type CardData } from "@/lib/cardgen";
+import { cleanDescHtml, draftData, generateCards, saveDrafts, type CardData } from "@/lib/cardgen";
 
 const back = (q: string, msg: string): never => redirect(`/products/cards?${q}${q ? "&" : ""}msg=${encodeURIComponent(msg)}`);
 
@@ -134,4 +134,29 @@ export async function skipDraft(formData: FormData) {
   if (id) await db.cardDraft.update({ where: { productId: id }, data: { status: "skipped" } });
   revalidatePath("/products/cards");
   back("view=drafts", "Чернетку відкинуто");
+}
+
+/** Без ключа API: дані вибраних товарів — скопіювати й надіслати Claude в розмові */
+export async function exportForClaude(formData: FormData) {
+  await requirePerm("products.edit");
+  const ids = formData.getAll("pid").map(Number).filter(Boolean).slice(0, 30);
+  if (!ids.length) back("", "Виберіть товари галочками");
+  redirect(`/products/cards?view=export&ids=${ids.join(",")}`);
+}
+
+/** Вставити чернетки, які написав Claude у розмові (JSON-масив) */
+export async function importDrafts(formData: FormData) {
+  await requirePerm("products.edit");
+  const raw = String(formData.get("json") ?? "").trim();
+  const m = raw.match(/\[[\s\S]*\]/);
+  let arr: unknown = null;
+  try {
+    arr = m ? JSON.parse(m[0]) : null;
+  } catch (e) {
+    back("view=import", "Не вдалося прочитати JSON: " + (e instanceof Error ? e.message : String(e)));
+  }
+  if (!Array.isArray(arr)) back("view=import", "Очікується JSON-масив чернеток [ {…}, {…} ]");
+  const ok = await saveDrafts((arr as (Partial<CardData> & { id: number })[]).slice(0, 100));
+  revalidatePath("/products/cards");
+  back("view=drafts", `Додано чернеток: ${ok}. Перегляньте, поправте й застосуйте.`);
 }
