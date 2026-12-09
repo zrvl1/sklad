@@ -165,7 +165,7 @@ export default async function DetectPage({ searchParams }: { searchParams: Promi
                         </select>
                       </td>
                       <td>
-                        <input name={`na_${idx}`} defaultValue={f.alias ?? ""} placeholder="LF200-10B" style={{ width: 120 }} />
+                        <input name={`na_${idx}`} defaultValue={f.alias ?? ""} placeholder="—" style={{ width: 120 }} />
                       </td>
                       <td className="small">{count}</td>
                     </tr>
