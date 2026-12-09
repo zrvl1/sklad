@@ -14,13 +14,13 @@ import { promCommissions } from "@/lib/commission";
 import { productFormContext } from "@/lib/templates";
 import { can, requireUser } from "@/lib/auth";
 import { parseParams } from "@/lib/salesdrive";
-import { addProductCell, addProductCode, checkFromYml, promProductForm, setMinStock, confirmKitSd, makeBaseForm, deleteProductForm, linkKitForm, removeProductCell, removeProductCode, retryPush, unlinkKit } from "../actions";
+import { publishDraft, addProductCell, addProductCode, checkFromYml, promProductForm, setMinStock, confirmKitSd, makeBaseForm, deleteProductForm, linkKitForm, removeProductCell, removeProductCode, retryPush, unlinkKit } from "../actions";
 
-type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; warn?: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ saved?: string; warn?: string; msg?: string; err?: string }> };
 
 export default async function ProductPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { saved, warn } = await searchParams;
+  const { saved, warn, msg, err } = await searchParams;
   const product = await db.product.findUnique({
     where: { id: Number(id) },
     include: {
@@ -349,8 +349,22 @@ export default async function ProductPage({ params, searchParams }: Props) {
           Товар видалено {dateUa(product.deletedAt)}. <Link href="/products/deleted?show=all">Журнал видалених</Link>
         </div>
       )}
-      {saved === "1" && <div className="msg ok">Збережено і відправлено в SalesDrive.</div>}
+      {product.draft && (
+        <div className="msg warn">
+          📝 <b>Чернетка — товару ще немає в SalesDrive, на сайті й на Prom.</b>
+          {product.draftBy ? ` Створив: ${product.draftBy}.` : ""} Заповніть назву, ціну, категорію, фото й опис, збережіть і натисніть «Опублікувати».
+          {can(user, "products.edit") && (
+            <form action={publishDraft} style={{ display: "inline", marginLeft: 8 }}>
+              <input type="hidden" name="id" value={product.id} />
+              <button className="btn sm primary">Опублікувати</button>
+            </form>
+          )}
+        </div>
+      )}
+      {saved === "1" && <div className="msg ok">{product.draft ? "Збережено (чернетка — у SalesDrive не відправлялось)." : "Збережено і відправлено в SalesDrive."}</div>}
       {warn && <div className="msg warn">⚠ {warn}</div>}
+      {msg && <div className="msg ok">{msg}</div>}
+      {err && <div className="msg err">{err}</div>}
       {product.syncError && (
         <div className="msg err">
           Не вдалося відправити в SalesDrive: {product.syncError}

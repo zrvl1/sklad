@@ -410,7 +410,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </form>
       )}
 
-      {can(user, "receipts") && (
+      {can(user, "costs") && (
       <div className="panel">
         <h2 style={{ marginTop: 0 }}>Постачальники</h2>
         <p className="small">

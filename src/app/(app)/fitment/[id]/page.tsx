@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { can, requirePerm } from "@/lib/auth";
 import { ua } from "@/lib/names";
 import { PART_TYPES, VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
 import { addParts, attachToPlatform, copyPartToVehicle, deletePart, deleteVehicle, detachFromPlatform, updatePart, updateVehicle } from "../actions";
@@ -17,7 +17,8 @@ export default async function VehiclePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ msg?: string; err?: string }>;
 }) {
-  await requirePerm("products.edit");
+  const user = await requirePerm("fitment.view");
+  const canEdit = can(user, "products.edit");
   const { id } = await params;
   const sp = await searchParams;
   const v = await db.vehicleModel.findUnique({
@@ -110,7 +111,7 @@ export default async function VehiclePage({
         <div className="small muted" style={{ marginBottom: 6 }}>
           Фото моделі (загальний вигляд, табличка з номером двигуна)
         </div>
-        <FitmentPhotos ids={v.photos.map((x) => x.id)} vehicleId={v.id} />
+        <FitmentPhotos ids={v.photos.map((x) => x.id)} vehicleId={v.id} readOnly={!canEdit} />
       </div>
 
       <div className="panel">
@@ -118,9 +119,11 @@ export default async function VehiclePage({
           <b>Наші товари на {isPlatform ? "цю платформу" : "цю модель"} за вузлами ({fitProducts.length})</b>
           {v.platform && <span className="small muted">разом з товарами платформи {v.platform.model}</span>}
           <span className="spacer" />
-          <Link className="btn sm" href="/fitment/detect">
-            + Знайти в назвах товарів
-          </Link>
+          {canEdit && (
+            <Link className="btn sm" href="/fitment/detect">
+              + Знайти в назвах товарів
+            </Link>
+          )}
         </div>
         {!fitProducts.length && (
           <div className="small muted">
@@ -177,7 +180,7 @@ export default async function VehiclePage({
             Деталі, додані тут, автоматично підходять усім цим моделям. Деталі, які відрізняються (вилка, колеса, пластик), додавайте в саму модель.
           </div>
           {v.members.map((m) => (
-            <form key={m.id} action={detachFromPlatform} className="row" style={{ gap: 6, marginBottom: 4 }}>
+            <form key={m.id} action={canEdit ? detachFromPlatform : undefined} className="row" style={{ gap: 6, marginBottom: 4 }}>
               <input type="hidden" name="id" value={m.id} />
               <input type="hidden" name="back" value={`/fitment/${v.id}`} />
               <Link href={`/fitment/${m.id}`}>
@@ -185,9 +188,10 @@ export default async function VehiclePage({
                 {m.years ? ` (${m.years})` : ""}
               </Link>
               <span className="small muted">{m.kind}</span>
-              <button className="btn sm">відв&apos;язати</button>
+              {canEdit && <button className="btn sm">відв&apos;язати</button>}
             </form>
           ))}
+          {canEdit && (
           <form action={attachToPlatform} className="row" style={{ marginTop: 8, alignItems: "flex-start" }}>
             <input type="hidden" name="platformId" value={v.id} />
             <select name="vehicleIds" multiple size={6} style={{ minWidth: 260 }}>
@@ -207,6 +211,7 @@ export default async function VehiclePage({
               </div>
             </div>
           </form>
+          )}
         </div>
       )}
 
@@ -260,6 +265,7 @@ export default async function VehiclePage({
         ))}
       </datalist>
 
+      {canEdit && (
       <div className="panel">
         <b>Додати деталь</b>
         <form action={addParts} className="row" style={{ marginTop: 8 }}>
@@ -299,8 +305,9 @@ export default async function VehiclePage({
           </form>
         </details>
       </div>
+      )}
 
-      {v.parts.length === 0 && <p className="muted">Деталей ще немає. Додайте першу вище — з фото, як у гілці Telegram.</p>}
+      {v.parts.length === 0 && canEdit && <p className="muted">Деталей ще немає. Додайте першу вище — з фото, як у гілці Telegram.</p>}
       {v.parts.map((p) => {
         const also = p.paramsKey ? others.get(`${p.type}|${p.paramsKey}`) ?? [] : [];
         const q = [p.type.split(" ")[0], p.params].filter(Boolean).join(" ");
@@ -312,9 +319,11 @@ export default async function VehiclePage({
               {p.oem && <span className="badge">{p.oem}</span>}
               {p.verified && <span className="badge ok">перевірено</span>}
               <span className="spacer" />
-              <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent(q)}`} title="Знайти аналоги в постачальників і в нашому каталозі">
-                Де купити дешевше
-              </Link>
+              {canEdit && (
+                <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent(q)}`} title="Знайти аналоги в постачальників і в нашому каталозі">
+                  Де купити дешевше
+                </Link>
+              )}
             </div>
             {p.note && <div className="small">{p.note}</div>}
             <div className="small" style={{ margin: "4px 0" }}>
@@ -332,7 +341,8 @@ export default async function VehiclePage({
                 </>
               )}
             </div>
-            <FitmentPhotos ids={p.photos.map((x) => x.id)} partId={p.id} />
+            <FitmentPhotos ids={p.photos.map((x) => x.id)} partId={p.id} readOnly={!canEdit} />
+            {canEdit && (
             <details style={{ marginTop: 8 }}>
               <summary className="small">Змінити · підходить ще до іншої моделі · видалити</summary>
               <form action={updatePart} className="row" style={{ gap: 6, marginTop: 8 }}>
@@ -367,10 +377,12 @@ export default async function VehiclePage({
                 <button className="btn sm danger">Видалити деталь</button>
               </form>
             </details>
+            )}
           </div>
         );
       })}
 
+      {canEdit && (
       <details className="panel" style={{ marginTop: 16 }}>
         <summary>Редагувати модель</summary>
         <form action={updateVehicle} className="row" style={{ marginTop: 10 }}>
@@ -427,6 +439,7 @@ export default async function VehiclePage({
           <button className="btn sm danger">Видалити модель разом з деталями</button>
         </form>
       </details>
+      )}
     </>
   );
 }

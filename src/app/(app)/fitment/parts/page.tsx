@@ -21,7 +21,8 @@ const SORTS = { models: "Більше моделей", qty: "Більше про
 
 // Пошук деталі за моделлю / двигуном / параметрами: одна деталь — усі моделі, продажі, залишок і скільки докупити (ящиками чи імпортом)
 export default async function PartsSearchPage({ searchParams }: { searchParams: SP }) {
-  const user = await requirePerm("products.edit");
+  const user = await requirePerm("fitment.view");
+  const canEdit = can(user, "products.edit");
   const sp = await searchParams;
   const m = sp.m?.trim() ?? "";
   const q = sp.q?.trim() ?? "";
@@ -43,12 +44,16 @@ export default async function PartsSearchPage({ searchParams }: { searchParams: 
         <Link href="/fitment">← Моделі</Link>
         <h1 style={{ margin: 0 }}>Пошук деталі</h1>
         <span className="spacer" />
-        <a className="btn" href={`/api/report/fitment-parts?${qs}`}>
-          CSV для закупки
-        </a>
-        <Link className="btn" href="/fitment/search">
-          Пошук у постачальників
-        </Link>
+        {canEdit && showCost && (
+          <a className="btn" href={`/api/report/fitment-parts?${qs}`}>
+            CSV для закупки
+          </a>
+        )}
+        {canEdit && (
+          <Link className="btn" href="/fitment/search">
+            Пошук у постачальників
+          </Link>
+        )}
       </div>
       <p className="small muted">
         Шукайте за моделлю або двигуном («KP200», «172FMM», «168F») — покаже і деталі її платформи. Або за параметрами («428 15», «D8TC», «3.00-18»). Однакові
@@ -193,6 +198,8 @@ export default async function PartsSearchPage({ searchParams }: { searchParams: 
                   )}
                 </td>
                 <td>
+                  {canEdit && (
+                  <>
                   <Link className="btn sm" href={`/fitment/search?q=${encodeURIComponent([g.type.split(" ")[0], g.params].filter(Boolean).join(" "))}`}>
                     Де дешевше
                   </Link>
@@ -213,6 +220,8 @@ export default async function PartsSearchPage({ searchParams }: { searchParams: 
                     </select>
                     <button className="btn sm">OK</button>
                   </form>
+                  </>
+                  )}
                 </td>
               </tr>
             );

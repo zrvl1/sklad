@@ -180,8 +180,15 @@ async function saveSdDebug(sent: unknown, status: number, response: string) {
 }
 
 /** Додати/оновити товари в SalesDrive */
-export async function sdUpdateProducts(products: SdProductPayload[]): Promise<string[]> {
+export async function sdUpdateProducts(products0: SdProductPayload[]): Promise<string[]> {
   const { url, key } = config();
+  // чернетки (створені менеджером, ще не опубліковані) у SalesDrive не відправляємо, хоч би звідки прийшов запит
+  const { db } = await import("./db");
+  const drafts = new Set(
+    (await db.product.findMany({ where: { draft: true, sdId: { in: products0.map((p) => p.id) } }, select: { sdId: true } })).map((p: { sdId: string | null }) => p.sdId)
+  );
+  const products = drafts.size ? products0.filter((p) => !drafts.has(p.id)) : products0;
+  if (!products.length) return [];
   const added: string[] = []; // товари, яких у SalesDrive ще не було («successfully added»)
   for (let i = 0; i < products.length; i += 100) {
     const chunk = products.slice(i, i + 100);

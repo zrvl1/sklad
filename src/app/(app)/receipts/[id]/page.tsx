@@ -28,7 +28,9 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
     },
   });
   if (!r) notFound();
-  const isAdmin = (await requireUser()).role === "admin";
+  const me = await requireUser();
+  const isAdmin = me.role === "admin";
+  const canCost = can(me, "costs"); // закупівлі, суми й проведення — лише тим, хто бачить собівартість
   // загальний залишок товарів приходу (по всіх складах)
   const totals = await db.stockBalance.groupBy({ by: ["productId"], where: { productId: { in: r.lines.map((l) => l.productId) } }, _sum: { qty: true } });
   const stockOf = new Map(totals.map((t) => [t.productId, t._sum.qty ?? 0]));
@@ -90,7 +92,9 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
           rates={rates}
           showCurrency={showCurrency}
           categories={categories}
-          canCreate={can(await requireUser(), "products.edit")}
+          canCreate={can(me, "products.edit") || can(me, "products.draft")}
+          draftOnly={!can(me, "products.edit")}
+          canCost={canCost}
         />
       </>
     );
@@ -139,7 +143,8 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
         <div>
           Провів: {r.postedBy?.name ?? "—"}, {dateTimeUa(r.postedAt)}
         </div>
-        {r.deliveryCost > 0 && <div>Доставка від постачальника: {r.deliveryCost} грн (у собівартості товарів)</div>}
+        {canCost && r.deliveryCost > 0 && <div>Доставка від постачальника: {r.deliveryCost} грн (у собівартості товарів)</div>}
+        {canCost && (
         <form action={togglePaidEarlier}>
           <input type="hidden" name="id" value={r.id} />
           {r.paidEarlier ? (
@@ -153,6 +158,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
             </button>
           )}
         </form>
+        )}
         {r.note && <div style={{ gridColumn: "1 / -1" }}>Коментар: {r.note}</div>}
       </div>
 
@@ -172,9 +178,9 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
               <th>Штрихкод</th>
               <th>Комірка</th>
               <th className="num">К-сть</th>
-              <th className="num">Закупівля, {r.currency === "UAH" ? "грн" : r.currency}</th>
-              <th className="num">Сума, {r.currency === "UAH" ? "грн" : r.currency}</th>
-              <th className="num">Нова ціна</th>
+              {canCost && <th className="num">Закупівля, {r.currency === "UAH" ? "грн" : r.currency}</th>}
+              {canCost && <th className="num">Сума, {r.currency === "UAH" ? "грн" : r.currency}</th>}
+              {canCost && <th className="num">Нова ціна</th>}
             </tr>
           </thead>
           <tbody>
@@ -196,21 +202,23 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
                 <td>{l.product.barcode}</td>
                 <td>{l.cell?.code ?? "—"}</td>
                 <td className="num">{l.qty}</td>
-                <td className="num">{money(l.cost)}</td>
-                <td className="num">{money(l.qty * l.cost)}</td>
-                <td className="num">{l.newPrice ? money(l.newPrice) : "—"}</td>
+                {canCost && <td className="num">{money(l.cost)}</td>}
+                {canCost && <td className="num">{money(l.qty * l.cost)}</td>}
+                {canCost && <td className="num">{l.newPrice ? money(l.newPrice) : "—"}</td>}
               </tr>
             ))}
-            <tr>
-              <td colSpan={8} className="num">
-                <b>Разом</b>
-              </td>
-              <td className="num">
-                <b>{money(r.currency === "UAH" ? r.total : r.totalCurrency)}</b>
-                {r.currency !== "UAH" && <div className="muted small">{money(r.total)} грн</div>}
-              </td>
-              <td />
-            </tr>
+            {canCost && (
+              <tr>
+                <td colSpan={8} className="num">
+                  <b>Разом</b>
+                </td>
+                <td className="num">
+                  <b>{money(r.currency === "UAH" ? r.total : r.totalCurrency)}</b>
+                  {r.currency !== "UAH" && <div className="muted small">{money(r.total)} грн</div>}
+                </td>
+                <td />
+              </tr>
+            )}
           </tbody>
         </table>
       </div>

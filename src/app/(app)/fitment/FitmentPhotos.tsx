@@ -5,7 +5,7 @@ import { shrink } from "@/lib/shrink";
 import { deleteFitmentPhoto, uploadFitmentPhotos } from "./actions";
 
 /** Фото моделі або деталі: додати з камери телефона, переглянути, видалити */
-export default function FitmentPhotos({ ids, vehicleId, partId, size = 84 }: { ids: string[]; vehicleId?: number; partId?: number; size?: number }) {
+export default function FitmentPhotos({ ids, vehicleId, partId, size = 84, readOnly = false }: { ids: string[]; vehicleId?: number; partId?: number; size?: number; readOnly?: boolean }) {
   const [list, setList] = useState(ids);
   const [big, setBig] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -43,21 +43,25 @@ export default function FitmentPhotos({ ids, vehicleId, partId, size = 84 }: { i
             style={{ width: size, height: size, objectFit: "cover", borderRadius: 6, border: "1px solid var(--line)", cursor: "pointer" }}
           />
         ))}
-        <label className="btn sm" style={{ cursor: "pointer" }}>
-          📷 Фото
-          <input type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} disabled={pending} />
-        </label>
+        {!readOnly && (
+          <label className="btn sm" style={{ cursor: "pointer" }}>
+            📷 Фото
+            <input type="file" accept="image/*" multiple hidden onChange={(e) => upload(e.target.files)} disabled={pending} />
+          </label>
+        )}
         {msg && <span className="small muted">{msg}</span>}
       </div>
       {big && (
         <div style={{ marginTop: 8 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/fitment-photo/${big}`} alt="" style={{ maxWidth: "100%", maxHeight: 480, borderRadius: 8, border: "1px solid var(--line)", background: "#fff" }} />
-          <div>
-            <button type="button" className="btn sm danger" onClick={() => remove(big)} disabled={pending}>
-              Видалити це фото
-            </button>
-          </div>
+          {!readOnly && (
+            <div>
+              <button type="button" className="btn sm danger" onClick={() => remove(big)} disabled={pending}>
+                Видалити це фото
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

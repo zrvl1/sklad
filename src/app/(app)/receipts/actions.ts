@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { setKitStocks } from "@/lib/kits";
-import { requirePerm } from "@/lib/auth";
+import { can, requirePerm } from "@/lib/auth";
 import { isSalesDriveConfigured, productToSd, sdUpdateProducts, type SdProductPayload } from "@/lib/salesdrive";
 import { syncFromYml } from "@/lib/sync";
 import { logAction } from "@/lib/util";
@@ -103,10 +103,18 @@ export async function saveReceipt(id: number, input: ReceiptInput) {
  */
 export async function postReceipt(id: number) {
   const user = await requirePerm("receipts");
+  // проводить той, хто бачить закупівлі (власник/комірник): менеджер лише збирає документ
+  if (!can(user, "costs")) return { ok: false as const, error: "Провести документ може власник — збережіть чернетку" };
   const r = await db.receipt.findUnique({ where: { id }, include: { lines: true, warehouse: true, supplier: true } });
   if (!r) return { ok: false as const, error: "Документ не знайдено" };
   if (r.status !== "draft") return { ok: false as const, error: "Документ уже проведено" };
   if (r.lines.length === 0) return { ok: false as const, error: "Додайте хоча б один товар" };
+  const drafts = await db.product.findMany({ where: { id: { in: r.lines.map((l) => l.productId) }, draft: true }, select: { name: true } });
+  if (drafts.length)
+    return {
+      ok: false as const,
+      error: `У документі є чернетки товарів — спершу заповніть і опублікуйте їх у «Чернетки товарів»: ${drafts.map((d) => d.name).join(", ")}`,
+    };
 
   const sdOn = isSalesDriveConfigured();
   if (sdOn && !r.warehouse.isDefault) {

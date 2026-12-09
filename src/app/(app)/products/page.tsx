@@ -97,7 +97,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
           keywordsUa: p.keywordsUa,
           image: mainImage(p.images) ?? mainImage(p.base?.images),
           langIssues: langIssues(p).map((x) => `${x.field}: ${x.words.join(", ")}`),
-          name: ua(p),
+          name: p.draft ? `📝 ${ua(p)} (чернетка — не на сайті)` : ua(p),
           sku: p.sku,
           barcode: p.barcode,
           price: p.price,

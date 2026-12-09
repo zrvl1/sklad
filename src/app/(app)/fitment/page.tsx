@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requirePerm } from "@/lib/auth";
+import { can, requirePerm } from "@/lib/auth";
 import { VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
 import { addVehicle } from "./actions";
 import { PLATFORM_KIND } from "@/lib/fitmentGroups";
@@ -8,7 +8,8 @@ import { abcRows } from "@/lib/demand";
 
 // База сумісності: моделі техніки → деталі з параметрами
 export default async function FitmentPage({ searchParams }: { searchParams: Promise<{ q?: string; kind?: string; msg?: string; err?: string }> }) {
-  await requirePerm("products.edit");
+  const user = await requirePerm("fitment.view");
+  const canEdit = can(user, "products.edit");
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
   const words = q.split(/\s+/).filter(Boolean);
@@ -50,25 +51,38 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
         <Link className="btn primary" href="/fitment/parts">
           Пошук деталі
         </Link>
-        <Link className="btn" href="/fitment/detect" title="Знайти моделі в назвах і описах товарів і прив'язати товари">
-          Моделі з назв товарів
-        </Link>
-        <Link className="btn" href="/fitment/systems">
-          Вузли
-        </Link>
-        <Link className="btn" href="/fitment/search">
-          Пошук у постачальників
-        </Link>
+        {canEdit && (
+          <>
+            <Link className="btn" href="/fitment/detect" title="Знайти моделі в назвах і описах товарів і прив'язати товари">
+              Моделі з назв товарів
+            </Link>
+            <Link className="btn" href="/fitment/systems">
+              Вузли
+            </Link>
+            <Link className="btn" href="/fitment/search">
+              Пошук у постачальників
+            </Link>
+          </>
+        )}
       </div>
       {sp.msg && <div className="msg ok">{sp.msg}</div>}
       {sp.err && <div className="msg err">{sp.err}</div>}
 
+      {!canEdit && (
+        <div className="panel small">
+          Клієнт питає, чи є запчастина? Введіть у пошук марку й модель його техніки (напр. «Lifan KP200», «Зубр 180N»), відкрийте модель — там усі наші
+          товари на неї, згруповані за вузлами, з залишком на складі. Не знайшли — «Пошук деталі» за параметрами або передайте питання власнику.
+        </div>
+      )}
+      {canEdit && (
       <div className="panel small">
         Хіти класу A (90 днів): <b>{hitsA.length}</b>, з них ще без сумісності: <b>{hitsNoFit}</b> —{" "}
         <Link href="/reports/abc?cls=A&fit=none&sort=qty">відкрити список</Link>. Починайте з них: товар уже на складі, лишається виміряти й
         прив&apos;язати.
       </div>
+      )}
 
+      {canEdit && (
       <details className="panel" open={!vehicles.length}>
         <summary>
           <b>+ Додати модель</b>
@@ -124,6 +138,7 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
           платформу, а моделі прив&apos;язуєте до неї.
         </div>
       </details>
+      )}
 
       <form className="row" style={{ marginBottom: 12 }}>
         <input name="q" defaultValue={q} placeholder="Марка, модель або двигун" style={{ minWidth: 240 }} />

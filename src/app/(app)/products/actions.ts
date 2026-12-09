@@ -28,6 +28,8 @@ const ALL: PushOpts = { withName: true, withPrice: true, withCost: true };
 /** Відправити товар у SalesDrive і записати результат (помилку) у товар */
 export async function pushProduct(productId: number, opts: PushOpts) {
   const p = await db.product.findUniqueOrThrow({ where: { id: productId } });
+  // чернетка не йде в SalesDrive, поки її не опублікують
+  if (p.draft) return { ok: true as const, draft: true };
   if (!isSalesDriveConfigured()) return { ok: false, error: "SalesDrive не налаштовано в .env" };
   try {
     // перша успішна передача (або повтор після помилки) — повністю, разом з назвою й фото
@@ -297,7 +299,14 @@ export async function createProductQuick(input: {
   genBarcode?: boolean;
   genSku?: boolean;
 }) {
-  const user = await requirePerm("products.edit");
+  const user = await requireUser();
+  const full = can(user, "products.edit");
+  if (!full && !can(user, "products.draft")) return { ok: false as const, error: "Немає права створювати товари" };
+  // менеджер/комірник: лише чернетка — без ціни й закупівлі, у SalesDrive не йде
+  const asDraft = !full;
+  if (asDraft) {
+    input = { ...input, price: 0, cost: 0 };
+  }
   if (!input.name.trim()) return { ok: false as const, error: "Вкажіть назву" };
   const barcode = input.barcode?.trim() || null;
   const { barcodeProblem } = await import("@/lib/validate");
@@ -316,7 +325,9 @@ export async function createProductQuick(input: {
   const catFound = await findCategory(input.categoryName);
   const catName = catFound?.name ?? (input.categoryName?.trim().split(PATH_SEP).pop() || null);
   const data = { name: input.name.trim(), price: input.price || 0, barcode, categoryName: catName, categorySdId: catFound?.id ?? (await categoryIdFor(catName)) };
-  const created = await db.product.create({ data: { ...data, ...costData, search: buildSearch(data) } });
+  const created = await db.product.create({
+    data: { ...data, ...costData, search: buildSearch(data), ...(asDraft ? { draft: true, draftBy: user.name } : {}) },
+  });
   await finalizeNewProduct(created.id, { genBarcode: input.genBarcode ?? true, genSku: input.genSku ?? true });
   await applyTemplate(created.id);
   let warning: string | null = null;
@@ -328,9 +339,11 @@ export async function createProductQuick(input: {
     }
   }
   const p = await db.product.findUniqueOrThrow({ where: { id: created.id } });
-  await logAction(user.id, "create", "product", p.id, { ...data, from: "document" });
-  const push = await pushProduct(p.id, { ...ALL, withDetails: true });
-  if (!push.ok) warning = `Товар збережено, але не відправлено в SalesDrive: ${push.error}`;
+  await logAction(user.id, asDraft ? "create-draft" : "create", "product", p.id, { ...data, from: "document" });
+  if (!asDraft) {
+    const push = await pushProduct(p.id, { ...ALL, withDetails: true });
+    if (!push.ok) warning = `Товар збережено, але не відправлено в SalesDrive: ${push.error}`;
+  }
   return {
     ok: true as const,
     warning,
@@ -982,3 +995,23 @@ export async function createFromSupplierItem(input: { supplierId: number; code: 
   };
 }
 
+
+/** Опублікувати чернетку: перевіряємо головне, знімаємо позначку й відправляємо в SalesDrive (звідти — на сайт і Prom) */
+export async function publishDraft(formData: FormData) {
+  const user = await requirePerm("products.edit");
+  const id = Number(formData.get("id"));
+  const p = await db.product.findUnique({ where: { id } });
+  if (!p || !p.draft) redirect(`/products/${id}`);
+  const miss = [!(p!.price > 0) && "ціна продажу", !p!.categoryName && "категорія", !p!.name.trim() && "назва"].filter(Boolean);
+  if (miss.length) redirect(`/products/${id}?err=` + encodeURIComponent(`Перед публікацією заповніть: ${miss.join(", ")}`));
+  await db.product.update({ where: { id }, data: { draft: false } });
+  await finalizeNewProduct(id, { genBarcode: true, genSku: true });
+  const push = await pushProduct(id, { ...ALL, withDetails: true });
+  await logAction(user.id, "publish-draft", "product", id, { by: p!.draftBy });
+  revalidatePath("/products/drafts");
+  revalidatePath(`/products/${id}`);
+  redirect(
+    `/products/${id}?` +
+      (push.ok ? "msg=" + encodeURIComponent("Опубліковано: товар відправлено в SalesDrive, на сайт і Prom потрапить з наступним оновленням") : "warn=" + encodeURIComponent(`Опубліковано, але SalesDrive повернув помилку: ${"error" in push ? push.error : ""}`))
+  );
+}

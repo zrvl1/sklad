@@ -109,8 +109,8 @@ export async function requireAdmin() {
  * admin — усе.
  * storekeeper (комірник) — склад: прихід, інвентаризація, списання, комірки, наліпки, збирання й пакування; без звітів,
  *   налаштувань, створення/видалення товарів.
- * manager (менеджер заявок) — збирання й пакування, пошук товару, комірки й опис для дзвінків; без закупівель,
- *   собівартості, звітів і змін товарів.
+ * manager (менеджер заявок) — заявки, збирання й пакування, повідомлення клієнтам, пошук товару й сумісності, прихід
+ *   (кількість і комірки) і нові товари лише чернетками; без закупівель, собівартості, цін, звітів і змін товарів.
  */
 export type Perm =
   | "products.edit" // створення, редагування, видалення товарів, коди, шаблони, комплекти, масові операції
@@ -124,18 +124,20 @@ export type Perm =
   | "packing"
   | "reports"
   | "sync"
-  | "settings";
+  | "settings"
+  | "products.draft" // створити новий товар чернеткою (без ціни; на сайт — після публікації власником)
+  | "fitment.view"; // переглядати моделі техніки й сумісність, шукати деталі
 
 const ROLE_PERMS: Record<string, Perm[]> = {
-  admin: ["products.edit", "costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "reports", "sync", "settings"],
-  storekeeper: ["costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "sync"],
-  manager: ["labels", "picking", "packing"],
+  admin: ["products.edit", "costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "reports", "sync", "settings", "products.draft", "fitment.view"],
+  storekeeper: ["costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "sync", "products.draft", "fitment.view"],
+  manager: ["labels", "picking", "packing", "receipts", "cells.edit", "products.draft", "fitment.view"],
 };
 
 export const ROLE_LABELS: Record<string, string> = {
   admin: "адміністратор",
   storekeeper: "комірник (склад)",
-  manager: "менеджер (заявки й пакування)",
+  manager: "менеджер (заявки, пакування, прихід)",
 };
 
 export function can(user: { role: string } | null | undefined, perm: Perm) {

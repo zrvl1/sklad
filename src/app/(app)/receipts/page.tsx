@@ -3,12 +3,15 @@ import { db } from "@/lib/db";
 import { dateUa, money } from "@/lib/util";
 import { createReceipt } from "./actions";
 import { receiptFilter, type ReceiptFilter } from "@/lib/receipts";
+import { can, requireUser } from "@/lib/auth";
 
 type SP = Promise<ReceiptFilter>;
 
 export default async function ReceiptsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const where = receiptFilter(sp);
+  // суми закупівель бачить лише той, кому видно собівартість
+  const showMoney = can(await requireUser(), "costs");
   const [receipts, suppliers, warehouses, sum] = await Promise.all([
     db.receipt.findMany({
       where,
@@ -76,9 +79,11 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: SP 
           <input name="q" defaultValue={sp.q} style={{ width: 130 }} />
         </label>
         <button className="btn">Показати</button>
-        <a className="btn" href={`/api/receipts/export?${exportQs}`}>
-          ⬇ Excel (CSV)
-        </a>
+        {showMoney && (
+          <a className="btn" href={`/api/receipts/export?${exportQs}`}>
+            ⬇ Excel (CSV)
+          </a>
+        )}
       </form>
 
       <div className="tablewrap">
@@ -91,7 +96,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: SP 
               <th>Постачальник</th>
               <th>Накладна</th>
               <th className="num">Позицій</th>
-              <th className="num">Сума, грн</th>
+              {showMoney && <th className="num">Сума, грн</th>}
               <th>Статус</th>
               <th>Створив</th>
             </tr>
@@ -107,14 +112,16 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: SP 
                 <td>{r.supplier?.name ?? "—"}</td>
                 <td>{r.invoiceNo ?? ""}</td>
                 <td className="num">{r._count.lines}</td>
-                <td className="num">
-                  {money(r.total)}
-                  {r.currency !== "UAH" && (
-                    <div className="muted small">
-                      {money(r.totalCurrency)} {r.currency}
-                    </div>
-                  )}
-                </td>
+                {showMoney && (
+                  <td className="num">
+                    {money(r.total)}
+                    {r.currency !== "UAH" && (
+                      <div className="muted small">
+                        {money(r.totalCurrency)} {r.currency}
+                      </div>
+                    )}
+                  </td>
+                )}
                 <td>{r.status === "posted" ? <span className="badge ok">проведено</span> : <span className="badge warn">чернетка</span>}</td>
                 <td className="small">{r.createdBy.name}</td>
               </tr>
@@ -129,9 +136,11 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: SP 
           </tbody>
         </table>
       </div>
-      <p>
-        Разом проведено за фільтром: <b>{money(sum._sum.total)} грн</b>
-      </p>
+      {showMoney && (
+        <p>
+          Разом проведено за фільтром: <b>{money(sum._sum.total)} грн</b>
+        </p>
+      )}
     </>
   );
 }

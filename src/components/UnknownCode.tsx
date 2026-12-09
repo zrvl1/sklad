@@ -40,12 +40,14 @@ export default function UnknownCode({
   currency = "UAH",
   categories = [],
   canCreate = true,
+  draftOnly = false,
   onDone,
   onCancel,
 }: {
   currency?: string; // валюта закупівлі документа
   categories?: TreeOpt[];
   canCreate?: boolean; // створювати нові товари може лише адміністратор
+  draftOnly?: boolean; // менеджер/комірник: новий товар — чернетка без ціни, на сайт після перевірки власником
   code: string | null;
   supplierId: number | null;
   suppliers: { id: number; name: string }[];
@@ -64,13 +66,13 @@ export default function UnknownCode({
 
   // код є у XML постачальника? — тоді товар створюється в один клік (назва, характеристики, фото)
   useEffect(() => {
-    if (!code || !canCreate) return;
+    if (!code || !canCreate || draftOnly) return;
     const qs = new URLSearchParams({ code, ...(supplierId ? { supplierId: String(supplierId) } : {}) });
     fetch(`/api/suppliers/feed-item?${qs}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: FeedHit | null) => setFeed(d))
       .catch(() => null);
-  }, [code, supplierId, canCreate]);
+  }, [code, supplierId, canCreate, draftOnly]);
 
   const search = async () => {
     if (!q.trim()) return;
@@ -99,7 +101,13 @@ export default function UnknownCode({
         supplierId: sup,
       });
       if (!r.ok) return setErr(r.error);
-      onDone(r.product, r.warning ?? `Товар «${r.product.name}» створено (артикул ${r.product.sku ?? "—"}, штрихкод ${r.product.barcode ?? "—"})`);
+      onDone(
+        r.product,
+        r.warning ??
+          (draftOnly
+            ? `Чернетку «${r.product.name}» створено (артикул ${r.product.sku ?? "—"}). Власник перевірить назву й ціну й опублікує її на сайт.`
+            : `Товар «${r.product.name}» створено (артикул ${r.product.sku ?? "—"}, штрихкод ${r.product.barcode ?? "—"})`)
+      );
     });
 
   const typeSelect = code && (
@@ -132,7 +140,7 @@ export default function UnknownCode({
             </button>
             {canCreate ? (
               <button className={`btn sm ${mode === "create" ? "primary" : ""}`} onClick={() => setMode("create")}>
-                Створити новий товар
+                {draftOnly ? "Створити чернетку товару" : "Створити новий товар"}
               </button>
             ) : (
               <span className="muted small">Новий товар створює адміністратор — якщо це аналог наявного товару, прив&apos;яжіть код до нього</span>
@@ -200,28 +208,33 @@ export default function UnknownCode({
       {mode === "create" && canCreate && (
         <div className="row">
           <label style={{ flex: 2, minWidth: 200 }}>
-            Назва
+            {draftOnly ? "Назва (як на упаковці чи в накладній постачальника)" : "Назва"}
             <input value={form.name} autoFocus onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </label>
           <label style={{ width: 280 }}>
             Категорія
             <CategoryTreeSelect options={categories} mode="path" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="оберіть у дереві" />
           </label>
-          <label style={{ width: 110 }}>
-            Закупівля, {currency}
-            <input inputMode="decimal" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} />
-          </label>
-          <label style={{ width: 110 }}>
-            Ціна продажу, грн
-            <input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
-          </label>
+          {!draftOnly && (
+            <>
+              <label style={{ width: 110 }}>
+                Закупівля, {currency}
+                <input inputMode="decimal" value={form.cost} onChange={(e) => setForm({ ...form, cost: e.target.value })} />
+              </label>
+              <label style={{ width: 110 }}>
+                Ціна продажу, грн
+                <input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+              </label>
+            </>
+          )}
           {typeSelect}
           <button className="btn primary" disabled={pending || !form.name.trim()} onClick={create}>
-            Створити й додати
+            {draftOnly ? "Створити чернетку й додати" : "Створити й додати"}
           </button>
           <span className="muted small" style={{ width: "100%" }}>
-            Артикул і штрихкод (якщо не вказано) згенеруються автоматично, опис і характеристики підставляться з шаблону категорії, товар одразу
-            з'явиться в SalesDrive.
+            {draftOnly
+              ? "Товар збережеться чернеткою: артикул і штрихкод згенеруються, можна друкувати наліпку й класти на полицю. На сайт і в SalesDrive він піде, коли власник перевірить назву, ціну й опис."
+              : "Артикул і штрихкод (якщо не вказано) згенеруються автоматично, опис і характеристики підставляться з шаблону категорії, товар одразу з'явиться в SalesDrive."}
           </span>
         </div>
       )}

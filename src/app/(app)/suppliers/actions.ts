@@ -47,7 +47,7 @@ export async function setRate(formData: FormData) {
 }
 
 export async function saveSupplierFeed(formData: FormData) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const id = Number(formData.get("id"));
   const path = `/suppliers/${id}`;
   const feedUrl = str(formData.get("feedUrl"));
@@ -71,7 +71,7 @@ export async function saveSupplierFeed(formData: FormData) {
 }
 
 export async function loadFeed(formData: FormData) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const id = Number(formData.get("id"));
   const path = `/suppliers/${id}`;
   try {
@@ -143,7 +143,7 @@ export async function deletePayment(formData: FormData) {
 
 /** Перевірити товари постачальника за фідом (без завантаження фіду): РРЦ, ціни, проблеми */
 export async function checkFeedProducts(formData: FormData) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const id = Number(formData.get("id"));
   const r = await syncRrpPrices(id);
   await logAction(user.id, "feed-check", "supplier", id, r);
@@ -197,7 +197,7 @@ export async function appendFooterAll() {
 }
 
 export async function createSupplier(formData: FormData) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const name = str(formData.get("name"));
   if (!name) return back("/suppliers", "Вкажіть назву", true);
   const s = await db.supplier.upsert({ where: { name }, update: {}, create: { name, phone: str(formData.get("phone")) } });

@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const sp = await searchParams;
   const showMoney = can(user, "costs");
   const suppliers = await db.supplier.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { items: true } } } });

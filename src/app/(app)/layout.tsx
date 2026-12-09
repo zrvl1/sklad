@@ -10,6 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Постійний обмін із SalesDrive: після відповіді сторінки перевіряємо, чи не час оновити дані
   after(() => maybeAutoSync());
   const pendingSites = await db.deletedProductSite.count({ where: { status: "todo" } });
+  const draftCount = can(user, "products.edit") ? await db.product.count({ where: { draft: true, deletedAt: null } }) : 0;
 
   return (
     <div className="shell">
@@ -19,9 +20,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {can(user, "reports") && <Link href="/insights">Поради</Link>}
         <Link href="/warehouse">Склад і комірки</Link>
         <Link href="/products">Товари</Link>
+        {can(user, "products.edit") && (
+          <Link href="/products/drafts">
+            Чернетки товарів {draftCount > 0 && <span className="badge warn">{draftCount}</span>}
+          </Link>
+        )}
         {can(user, "products.edit") && <Link href="/categories">Категорії</Link>}
         {can(user, "products.edit") && <Link href="/products/kits">Комплекти (картки)</Link>}
-        {can(user, "products.edit") && <Link href="/fitment">Моделі й сумісність</Link>}
+        {can(user, "fitment.view") && <Link href="/fitment">Моделі й сумісність</Link>}
         {can(user, "products.edit") && <Link href="/products/fill">Заповнення даних</Link>}
         {can(user, "products.edit") && <Link href="/products/bulk-params">Характеристики масово</Link>}
         {can(user, "products.edit") && <Link href="/products/dupes">Однакові назви</Link>}
@@ -29,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {can(user, "products.edit") && can(user, "costs") && <Link href="/products/repricing">Переоцінка</Link>}
         {can(user, "products.edit") && <Link href="/products/reorder">Що дозамовити</Link>}
         {can(user, "receipts") && <Link href="/receipts">Прихід товару</Link>}
-        {can(user, "receipts") && <Link href="/suppliers">Постачальники й курс</Link>}
+        {can(user, "costs") && <Link href="/suppliers">Постачальники й курс</Link>}
         {can(user, "writeoffs") && <Link href="/writeoffs">Списання</Link>}
         {can(user, "picking") && <Link href="/picking">Збирання замовлень</Link>}
         {can(user, "packing") && <Link href="/picking/pack">Пакування</Link>}

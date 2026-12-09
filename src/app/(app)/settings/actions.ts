@@ -38,7 +38,7 @@ export async function saveWarehouse(formData: FormData) {
 }
 
 export async function saveSupplier(formData: FormData) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const name = str(formData.get("name"));
   if (!name) return done("Вкажіть назву постачальника");
   const s = await db.supplier.upsert({

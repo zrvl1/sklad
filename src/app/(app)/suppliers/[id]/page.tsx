@@ -18,7 +18,7 @@ export const maxDuration = 300;
 type SP = Promise<{ msg?: string; err?: string; q?: string; only?: string }>;
 
 export default async function SupplierPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
-  const user = await requirePerm("receipts");
+  const user = await requirePerm("costs");
   const { id: idStr } = await params;
   const sp = await searchParams;
   const id = Number(idStr);

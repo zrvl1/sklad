@@ -50,6 +50,10 @@ type Props = {
   showCurrency: boolean;
   categories: TreeOpt[];
   canCreate: boolean;
+  /** нові товари — лише чернетками (без ціни); опублікує власник */
+  draftOnly?: boolean;
+  /** бачить і вводить закупівлі, ціни й проводить документ */
+  canCost?: boolean;
 };
 
 const fmt = (v: number) => v.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -58,7 +62,8 @@ const n = (s: string) => {
   return Number.isFinite(v) ? v : 0;
 };
 
-export default function ReceiptEditor({ receiptId, initial, warehouses, suppliers, cells, rates, showCurrency, categories, canCreate }: Props) {
+export default function ReceiptEditor({ receiptId, initial, warehouses, suppliers, cells, rates, showCurrency: showCurrency0, categories, canCreate, draftOnly = false, canCost = true }: Props) {
+  const showCurrency = showCurrency0 && canCost;
   const router = useRouter();
   const [header, setHeader] = useState({
     date: initial.date,
@@ -302,6 +307,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
           № накладної постачальника
           <input value={header.invoiceNo} onChange={(e) => (setHeader({ ...header, invoiceNo: e.target.value }), touch())} />
         </label>
+        {canCost && (
         <label title="Скільки заплатили перевізнику за доставку цього товару від постачальника. Розкладеться в собівартість товарів пропорційно їхній сумі">
           Доставка від постачальника, грн
           <input
@@ -311,6 +317,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
             onChange={(e) => (setHeader({ ...header, deliveryCost: e.target.value }), touch())}
           />
         </label>
+        )}
         <label style={{ gridColumn: "1 / -1" }}>
           Коментар
           <input value={header.note} onChange={(e) => (setHeader({ ...header, note: e.target.value }), touch())} />
@@ -344,7 +351,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
         <div className="toolbar" style={{ marginTop: 8, marginBottom: 0 }}>
           {canCreate && (
             <button className="btn sm" onClick={() => setUnknown(null)}>
-              + Новий товар
+              {draftOnly ? "+ Новий товар (чернетка)" : "+ Новий товар"}
             </button>
           )}
           <span className="small muted">Комірка для нових рядків:</span>
@@ -368,6 +375,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
             currency={cur}
             categories={categories}
             canCreate={canCreate}
+            draftOnly={draftOnly}
             onCancel={() => {
               setUnknown(undefined);
               scanRef.current?.focus();
@@ -389,9 +397,9 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
               <th>Товар</th>
               <th style={{ width: 80 }} className="num">На складі</th>
               <th style={{ width: 90 }}>К-сть</th>
-              <th style={{ width: 110 }}>Закупівля, {cur === "UAH" ? "грн" : cur}</th>
-              <th className="num">Сума, {cur === "UAH" ? "грн" : cur}</th>
-              <th style={{ width: 110 }}>Нова ціна, грн</th>
+              {canCost && <th style={{ width: 110 }}>Закупівля, {cur === "UAH" ? "грн" : cur}</th>}
+              {canCost && <th className="num">Сума, {cur === "UAH" ? "грн" : cur}</th>}
+              {canCost && <th style={{ width: 110 }}>Нова ціна, грн</th>}
               <th style={{ width: 130 }}>Комірка</th>
               <th style={{ width: 40 }} />
             </tr>
@@ -412,7 +420,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
                   <div className="muted small">
                     {[l.sku, l.barcode].filter(Boolean).join(" · ")}
                   </div>
-                  {lineWarnings(l, rate || 1).map((w) => (
+                  {(canCost ? lineWarnings(l, rate || 1) : []).map((w) => (
                     <div key={w} className="small" style={{ color: "var(--warn)" }}>
                       ⚠ {w}
                     </div>
@@ -422,16 +430,21 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
                 <td>
                   <input type="number" min={0} step="any" value={l.qty} onChange={(e) => update(l.key, { qty: n(e.target.value) })} />
                 </td>
+                {canCost && (
                 <td>
                   <input inputMode="decimal" defaultValue={l.cost} onChange={(e) => update(l.key, { cost: n(e.target.value) })} />
                   <div className="muted small" title="Поточна собівартість товару">
                     зараз {l.prevCost > 0 ? fmt(l.prevCost) : "—"}
                   </div>
                 </td>
+                )}
+                {canCost && (
                 <td className="num">
                   {fmt(l.qty * l.cost)}
                   {cur !== "UAH" && rate > 0 && <div className="muted small">{fmt(l.cost * rate)} грн/шт</div>}
                 </td>
+                )}
+                {canCost && (
                 <td>
                   <input
                     inputMode="decimal"
@@ -470,6 +483,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
                     );
                   })()}
                 </td>
+                )}
                 <td>
                   <select value={l.cellId ?? ""} onChange={(e) => update(l.key, { cellId: e.target.value ? Number(e.target.value) : null })}>
                     <option value="">—</option>
@@ -496,7 +510,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
             ))}
             {lines.length === 0 && (
               <tr>
-                <td colSpan={9} className="muted">
+                <td colSpan={canCost ? 9 : 6} className="muted">
                   Відскануйте перший товар
                 </td>
               </tr>
@@ -507,12 +521,18 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
 
       <div className="toolbar" style={{ marginTop: 14 }}>
         <span>
-          Позицій: <b>{lines.length}</b> · Штук: <b>{totalQty}</b> · Сума:{" "}
-          <b>
-            {fmt(total)} {cur === "UAH" ? "грн" : cur}
-          </b>
-          {cur !== "UAH" && rate > 0 && <span className="muted"> ≈ {fmt(total * rate)} грн</span>}
-          {Number(String(header.deliveryCost).replace(",", ".")) > 0 && (
+          Позицій: <b>{lines.length}</b> · Штук: <b>{totalQty}</b>
+          {canCost && (
+            <>
+              {" "}
+              · Сума:{" "}
+              <b>
+                {fmt(total)} {cur === "UAH" ? "грн" : cur}
+              </b>
+            </>
+          )}
+          {canCost && cur !== "UAH" && rate > 0 && <span className="muted"> ≈ {fmt(total * rate)} грн</span>}
+          {canCost && Number(String(header.deliveryCost).replace(",", ".")) > 0 && (
             <span className="muted"> + доставка {fmt(Number(String(header.deliveryCost).replace(",", ".")))} грн (у собівартість)</span>
           )}
         </span>
@@ -520,9 +540,15 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
         <button className="btn" disabled={pending} onClick={save}>
           {dirty ? "Зберегти чернетку *" : "✓ Чернетку збережено"}
         </button>
-        <button className="btn primary" disabled={pending || !lines.length} onClick={post}>
-          {pending ? "Зачекайте…" : "Провести"}
-        </button>
+        {canCost ? (
+          <button className="btn primary" disabled={pending || !lines.length} onClick={post}>
+            {pending ? "Зачекайте…" : "Провести"}
+          </button>
+        ) : (
+          <span className="small muted" title="Власник внесе закупівлі, перевірить нові товари й проведе документ — тоді залишки з'являться в SalesDrive і на сайті">
+            Збережіть чернетку — провести документ може власник
+          </span>
+        )}
       </div>
     </>
   );
