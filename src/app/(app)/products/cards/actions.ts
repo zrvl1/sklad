@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { buildSearch, logAction } from "@/lib/util";
 import { isSalesDriveConfigured, productToSd, sdUpdateProducts } from "@/lib/salesdrive";
-import { draftData, generateCards, type CardData } from "@/lib/cardgen";
+import { cleanDescHtml, draftData, generateCards, type CardData } from "@/lib/cardgen";
 
 const back = (q: string, msg: string): never => redirect(`/products/cards?${q}${q ? "&" : ""}msg=${encodeURIComponent(msg)}`);
 
@@ -14,13 +14,13 @@ const back = (q: string, msg: string): never => redirect(`/products/cards?${q}${
 export async function generateSelected(formData: FormData) {
   const user = await requirePerm("products.edit");
   const q = String(formData.get("q") ?? "");
-  const ids = formData.getAll("pid").map(Number).filter(Boolean).slice(0, 30);
+  const ids = formData.getAll("pid").map(Number).filter(Boolean).slice(0, 10); // ~2 запити по 5 — вкладається в ліміт часу сторінки
   if (!ids.length) back(q, "Виберіть товари галочками");
   let ok = 0;
   const errors: string[] = [];
-  for (let i = 0; i < ids.length; i += 10) {
+  for (let i = 0; i < ids.length; i += 5) {
     try {
-      const r = await generateCards(ids.slice(i, i + 10));
+      const r = await generateCards(ids.slice(i, i + 5));
       ok += r.ok;
       errors.push(...r.errors);
     } catch (e) {
@@ -41,6 +41,8 @@ export async function applySelected(formData: FormData) {
   const field = (id: number, k: keyof CardData) => String(formData.get(`${k}_${id}`) ?? "").replace(/\s+/g, " ").trim();
   const changed: number[] = [];
   const texts: { id: number; d: CardData }[] = [];
+  const named = new Set<number>();
+  const described = new Set<number>();
   for (const id of ids) {
     const draft = await db.cardDraft.findUnique({ where: { productId: id } });
     const p = await db.product.findUnique({ where: { id } });
@@ -50,15 +52,29 @@ export async function applySelected(formData: FormData) {
       const v = field(id, k);
       if (v) d[k] = v;
     }
-    if (!d.nameUa) continue;
-    // у «Складі»: name — основна (RU), nameTranslate — українська; keywords — RU, keywordsUa — UA
+    for (const k of ["descUa", "descRu"] as const) {
+      const v = cleanDescHtml(formData.get(`${k}_${id}`));
+      if (v) d[k] = v;
+    }
+    // що застосувати: назву й запити та/або опис (галочки в чернетці)
+    const doName = formData.get(`doName_${id}`) === "on" && Boolean(d.nameUa);
+    const doDesc = formData.get(`doDesc_${id}`) === "on" && Boolean(d.descUa || d.descRu);
+    if (!doName && !doDesc) continue;
+    // у «Складі»: name — основна (RU), nameTranslate — українська; keywords — RU, keywordsUa — UA; description — RU, descriptionTranslate — UA
     const data = {
-      name: d.nameRu || d.nameUa,
-      nameTranslate: d.nameUa,
-      ...(d.kwRu ? { keywords: d.kwRu } : {}),
-      ...(d.kwUa ? { keywordsUa: d.kwUa } : {}),
+      ...(doName
+        ? {
+            name: d.nameRu || d.nameUa,
+            nameTranslate: d.nameUa,
+            ...(d.kwRu ? { keywords: d.kwRu } : {}),
+            ...(d.kwUa ? { keywordsUa: d.kwUa } : {}),
+          }
+        : {}),
+      ...(doDesc ? { description: d.descRu || d.descUa!, descriptionTranslate: d.descUa || d.descRu! } : {}),
     };
     await db.product.update({ where: { id }, data: { ...data, textEditedAt: new Date(), search: buildSearch({ ...p, ...data }) } });
+    if (doName) named.add(id);
+    if (doDesc) described.add(id);
     await db.cardDraft.update({ where: { productId: id }, data: { data: JSON.stringify(d), status: "applied", appliedAt: new Date(), error: null } });
     changed.push(id);
     texts.push({ id, d });
@@ -70,7 +86,8 @@ export async function applySelected(formData: FormData) {
       for (let i = 0; i < full.length; i += 100)
         await sdUpdateProducts(
           full.slice(i, i + 100).map((p) => ({
-            ...productToSd(p, null, { withName: true }),
+            // опис — разом з характеристиками (withDetails): характеристики ті самі, лише повторно
+            ...productToSd(p, null, { withName: named.has(p.id), withDetails: described.has(p.id) }),
             ...(p.keywords?.trim() ? { keywords: p.keywords } : {}),
             ...(p.keywordsUa?.trim() ? { keywordsTranslate: p.keywordsUa } : {}),
           })),
@@ -91,11 +108,12 @@ export async function applySelected(formData: FormData) {
           .map(({ id, d }) => ({
             article: bySd.get(id)!,
             // SEO не шлемо: на Хорошопі й Prom воно будується автоматично за шаблоном із назви
-            title: { ua: d.nameUa, ru: d.nameRu || d.nameUa },
+            ...(named.has(id) ? { title: { ua: d.nameUa, ru: d.nameRu || d.nameUa } } : {}),
+            ...(described.has(id) ? { description: { ua: d.descUa || d.descRu || "", ru: d.descRu || d.descUa || "" } } : {}),
           })),
       );
       if (r.errors.length) errs.push("Хорошоп: " + r.errors.slice(0, 5).join("; "));
-      else await db.product.updateMany({ where: { id: { in: full.map((p) => p.id) } }, data: { nameChangedAt: null } });
+      else await db.product.updateMany({ where: { id: { in: full.filter((p) => named.has(p.id)).map((p) => p.id) } }, data: { nameChangedAt: null } });
     }
   } catch (e) {
     errs.push("Хорошоп: " + (e instanceof Error ? e.message : String(e)));
@@ -105,7 +123,7 @@ export async function applySelected(formData: FormData) {
   revalidatePath("/products/cards");
   back(
     "view=drafts",
-    `Застосовано: ${changed.length}. ${errs.length ? "Помилки: " + errs.join("; ").slice(0, 300) : "Назви й пошукові запити відправлено в SalesDrive, назви — у Хорошоп; на Prom — з наступним імпортом фіду."}`,
+    `Застосовано: ${changed.length}. ${errs.length ? "Помилки: " + errs.join("; ").slice(0, 300) : "Назви, запити й описи відправлено в SalesDrive, назви й описи — у Хорошоп; на Prom — з наступним імпортом фіду."}`,
   );
 }
 
