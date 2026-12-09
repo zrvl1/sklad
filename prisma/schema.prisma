@@ -554,6 +554,8 @@ model VehicleModel {
   model     String
   years     String?
   engine    String? // двигун, напр. 163FML, 172FMM, 178F
+  /// Інші написання й заводські коди через кому («LF200-10B, KP 200») — за ними модель впізнається в назвах і описах товарів
+  aliases   String?
   note      String?
   /// Платформа (двигун/рама), на якій зібрана модель: її деталі підходять і цій моделі
   platformId Int?

@@ -27,7 +27,7 @@ export async function addVehicle(formData: FormData) {
   const kind = VEHICLE_KINDS.includes(String(formData.get("kind"))) ? String(formData.get("kind")) : "мотоцикл";
   const platformId = kind === "платформа" ? null : await platformOf(formData);
   const v = await db.vehicleModel.create({
-    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")), platformId },
+    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), aliases: str(formData.get("aliases")), note: str(formData.get("note")), platformId },
   });
   redirect(`/fitment/${v.id}`);
 }
@@ -42,7 +42,7 @@ export async function updateVehicle(formData: FormData) {
   const platformId = kind === "платформа" ? null : await platformOf(formData, id);
   await db.vehicleModel.update({
     where: { id },
-    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), note: str(formData.get("note")), platformId },
+    data: { brand: brand!, model: model!, kind, years: str(formData.get("years")), engine: str(formData.get("engine")), aliases: str(formData.get("aliases")), note: str(formData.get("note")), platformId },
   });
   revalidatePath(`/fitment/${id}`);
   redirect(`/fitment/${id}?msg=` + encodeURIComponent("Збережено"));

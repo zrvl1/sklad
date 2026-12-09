@@ -7,6 +7,8 @@ import { PART_TYPES, VEHICLE_KINDS, vehicleTitle } from "@/lib/fitment";
 import { addParts, attachToPlatform, copyPartToVehicle, deletePart, deleteVehicle, detachFromPlatform, updatePart, updateVehicle } from "../actions";
 import { PLATFORM_KIND } from "@/lib/fitmentGroups";
 import FitmentPhotos from "../FitmentPhotos";
+import { salesByBase, stockByProduct } from "@/lib/demand";
+import { SYSTEMS, loadSystemMap, systemOf } from "@/lib/fitSystems";
 
 export default async function VehiclePage({
   params,
@@ -57,6 +59,27 @@ export default async function VehiclePage({
         select: { type: true, paramsKey: true, vehicle: { select: { brand: true, model: true } } },
       })
     : [];
+  // наші товари на цю модель (і на її платформу), згруповані за вузлом
+  const productIds = [...new Set([...v.parts, ...(v.platform?.parts ?? [])].flatMap((p) => (p.product ? [p.product.id] : [])))];
+  const [fitProducts, sales, stock, sysMap] = productIds.length
+    ? await Promise.all([
+        db.product.findMany({
+          where: { id: { in: productIds }, deletedAt: null },
+          select: { id: true, name: true, nameTranslate: true, sku: true, price: true, categoryName: true },
+        }),
+        salesByBase(90),
+        stockByProduct(),
+        loadSystemMap(),
+      ])
+    : [[], new Map<number, { qty: number }>(), new Map<number, number>(), {} as Record<string, string>];
+  const bySystem = new Map<string, typeof fitProducts>();
+  for (const fp of fitProducts) {
+    const sys = systemOf(fp, sysMap);
+    bySystem.set(sys, [...(bySystem.get(sys) ?? []), fp]);
+  }
+  const systemsOrdered = SYSTEMS.filter((s) => bySystem.has(s));
+  const missingSystems = SYSTEMS.filter((s) => s !== "Інше" && !bySystem.has(s));
+
   const others = new Map<string, string[]>();
   for (const s of same) {
     const k = `${s.type}|${s.paramsKey}`;
@@ -88,6 +111,63 @@ export default async function VehiclePage({
           Фото моделі (загальний вигляд, табличка з номером двигуна)
         </div>
         <FitmentPhotos ids={v.photos.map((x) => x.id)} vehicleId={v.id} />
+      </div>
+
+      <div className="panel">
+        <div className="toolbar" style={{ marginBottom: 6 }}>
+          <b>Наші товари на {isPlatform ? "цю платформу" : "цю модель"} за вузлами ({fitProducts.length})</b>
+          {v.platform && <span className="small muted">разом з товарами платформи {v.platform.model}</span>}
+          <span className="spacer" />
+          <Link className="btn sm" href="/fitment/detect">
+            + Знайти в назвах товарів
+          </Link>
+        </div>
+        {!fitProducts.length && (
+          <div className="small muted">
+            Ще немає прив&apos;язаних товарів. Відкрийте «Знайти в назвах товарів» — Склад запропонує товари, в назві чи описі яких є ця модель.
+          </div>
+        )}
+        {systemsOrdered.map((sys) => (
+          <details key={sys} open style={{ marginBottom: 6 }}>
+            <summary>
+              <b>{sys}</b> <span className="small muted">({bySystem.get(sys)!.length})</span>
+            </summary>
+            <table style={{ marginTop: 4 }}>
+              <thead>
+                <tr>
+                  <th>Товар</th>
+                  <th>Артикул</th>
+                  <th>Ціна</th>
+                  <th>Залишок</th>
+                  <th title="Продано за 90 робочих днів">Продано</th>
+                </tr>
+              </thead>
+              <tbody>
+                {bySystem
+                  .get(sys)!
+                  .sort((a, b) => (sales.get(b.id)?.qty ?? 0) - (sales.get(a.id)?.qty ?? 0))
+                  .map((fp) => (
+                    <tr key={fp.id}>
+                      <td className="small">
+                        <Link href={`/products/${fp.id}`}>{ua(fp)}</Link>
+                      </td>
+                      <td className="small">{fp.sku ?? "—"}</td>
+                      <td className="small">{fp.price}</td>
+                      <td className="small" style={{ color: (stock.get(fp.id) ?? 0) > 0 ? undefined : "var(--danger, #c00)" }}>
+                        {stock.get(fp.id) ?? 0}
+                      </td>
+                      <td className="small">{sales.get(fp.id)?.qty ?? 0}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </details>
+        ))}
+        {fitProducts.length > 0 && missingSystems.length > 0 && (
+          <div className="small" style={{ marginTop: 6 }}>
+            <b>Ще немає товарів:</b> {missingSystems.join(", ")} <span className="muted">— кандидати на дозакупівлю під цю модель</span>
+          </div>
+        )}
       </div>
 
       {isPlatform && (
@@ -318,6 +398,10 @@ export default async function VehiclePage({
           <label>
             Двигун
             <input name="engine" defaultValue={v.engine ?? ""} style={{ width: 120 }} />
+          </label>
+          <label title="Інші написання й заводські коди через кому — за ними модель впізнається в назвах і описах товарів">
+            Інші назви / коди
+            <input name="aliases" defaultValue={v.aliases ?? ""} placeholder="LF200-10B, KP 200" style={{ width: 180 }} />
           </label>
           {!isPlatform && (
             <label>

@@ -175,7 +175,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
         {product.vehicleParts.length > 0 && (
           <span className="small" title="З бази «Моделі й сумісність»">
             Підходить:{" "}
-            {product.vehicleParts.map((vp, i) => (
+            {product.vehicleParts.slice(0, 6).map((vp, i) => (
               <span key={vp.id}>
                 {i > 0 && ", "}
                 <Link href={`/fitment/${vp.vehicleId}`}>
@@ -183,7 +183,17 @@ export default async function ProductPage({ params, searchParams }: Props) {
                 </Link>
               </span>
             ))}
+            {product.vehicleParts.length > 6 && <span className="muted"> і ще {product.vehicleParts.length - 6}</span>}
           </span>
+        )}
+        {!product.deletedAt && (
+          <Link
+            className="btn sm"
+            href={`/fitment/detect?id=${product.baseProductId ?? product.id}&back=${encodeURIComponent(`/products/${product.id}`)}`}
+            title="Знайти моделі техніки в назві й описі та прив'язати товар у базі сумісності"
+          >
+            🔎 Моделі з назви
+          </Link>
         )}
         <PrintButton className="btn" href={`/print/labels?items=${product.id}:1`}>
           🖨 Цінник

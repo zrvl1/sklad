@@ -20,6 +20,7 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
           { brand: { contains: w, mode: "insensitive" as const } },
           { model: { contains: w, mode: "insensitive" as const } },
           { engine: { contains: w, mode: "insensitive" as const } },
+          { aliases: { contains: w, mode: "insensitive" as const } },
         ],
       })),
     },
@@ -48,6 +49,12 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
         <span className="spacer" />
         <Link className="btn primary" href="/fitment/parts">
           Пошук деталі
+        </Link>
+        <Link className="btn" href="/fitment/detect" title="Знайти моделі в назвах і описах товарів і прив'язати товари">
+          Моделі з назв товарів
+        </Link>
+        <Link className="btn" href="/fitment/systems">
+          Вузли
         </Link>
         <Link className="btn" href="/fitment/search">
           Пошук у постачальників
@@ -90,6 +97,10 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
           <label>
             Двигун
             <input name="engine" placeholder="163FML" style={{ width: 120 }} />
+          </label>
+          <label title="Інші написання й заводські коди через кому">
+            Інші назви / коди
+            <input name="aliases" placeholder="LF200-10B" style={{ width: 140 }} />
           </label>
           <label>
             Платформа

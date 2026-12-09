@@ -6,38 +6,7 @@ import { db } from "@/lib/db";
  * і база сумісності (моделі; для платформи — усі моделі на ній).
  */
 
-// Марки, які шукаємо в назвах (окрім марок з бази сумісності). Ключ — як писати на наліпці, далі — варіанти написання.
-const KNOWN: [string, string[]][] = [
-  ["Lifan", ["lifan", "ліфан", "лифан"]],
-  ["Musstang", ["musstang", "mustang", "мусстанг", "мустанг"]],
-  ["Kovi", ["kovi", "кові", "кови"]],
-  ["Geon", ["geon", "геон"]],
-  ["Tekken", ["tekken", "текен", "теккен"]],
-  ["Shineray", ["shineray", "шинерай"]],
-  ["Loncin", ["loncin", "лончин"]],
-  ["Zongshen", ["zongshen", "зонгшен"]],
-  ["Viper", ["viper", "вайпер"]],
-  ["Spark", ["spark"]],
-  ["Bajaj", ["bajaj", "баджадж"]],
-  ["Honda", ["honda", "хонда"]],
-  ["Yamaha", ["yamaha", "ямаха"]],
-  ["Suzuki", ["suzuki", "сузукі", "сузуки"]],
-  ["Kawasaki", ["kawasaki"]],
-  ["Hornet", ["hornet"]],
-  ["Sabur", ["sabur"]],
-  ["Jawa", ["jawa", "ява"]],
-  ["Мінськ", ["минск", "мінськ", "minsk"]],
-  ["Crosser", ["crosser"]],
-  ["Kayo", ["kayo"]],
-  ["BSE", ["bse"]],
-  ["Зубр", ["зубр", "zubr"]],
-  ["Кентавр", ["кентавр", "kentavr"]],
-  ["Forte", ["forte", "форте"]],
-  ["ДТЗ", ["дтз", "dtz"]],
-  ["Мотор Січ", ["мотор січ", "мотор сич"]],
-  ["Булат", ["булат"]],
-  ["Weima", ["weima", "вейма"]],
-];
+import { KNOWN } from "@/lib/vehicleBrands";
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const wordRe = (w: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${esc(w)}([^\\p{L}\\p{N}]|$)`, "iu");
