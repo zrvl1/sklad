@@ -12,6 +12,7 @@ type Row = {
   sdId: string | null;
   name: string;
   sku: string | null;
+  supplierArt?: string;
   barcode: string | null;
   manufacturer?: string | null;
   country?: string | null;
@@ -121,6 +122,7 @@ export default function ProductTable({ products, canEdit = true, showCost = true
               <th />
               <th>Назва</th>
               <th>SKU</th>
+              <th>Арт. постачальника</th>
               <th>Бренд · країна</th>
               <th>Штрихкод</th>
               <th>Комірки</th>
@@ -185,6 +187,7 @@ export default function ProductTable({ products, canEdit = true, showCost = true
                   )}
                 </td>
                 <td>{p.sku}</td>
+                <td className="small">{p.supplierArt || <span className="muted">—</span>}</td>
                 <td className="small">
                   {p.manufacturer ?? <span className="badge warn">немає бренду</span>}
                   <div className="muted">{p.country ?? "—"}</div>
@@ -219,7 +222,7 @@ export default function ProductTable({ products, canEdit = true, showCost = true
             ))}
             {products.length === 0 && (
               <tr>
-                <td colSpan={12} className="muted">
+                <td colSpan={13} className="muted">
                   Нічого не знайдено. Якщо база порожня — зробіть синхронізацію в Налаштуваннях.
                 </td>
               </tr>

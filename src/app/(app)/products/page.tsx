@@ -20,7 +20,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
   const page = Math.max(1, Number(sp.page) || 1);
 
   const where: Prisma.ProductWhereInput = { deletedAt: null };
-  if (q) where.OR = [searchWords(q), { barcode: q }];
+  if (q) where.OR = [searchWords(q), { barcode: q }, { supplierCode: { contains: q, mode: "insensitive" } }];
   if (sp.nobarcode) where.AND = [{ OR: [{ barcode: null }, { barcode: "" }] }];
   if (sp.errors) where.syncError = { not: null };
   // картки-комплекти без пошуку ховаємо: менеджер бачить лише фізичні товари (у пошуку — показуємо з позначкою)
@@ -36,6 +36,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
       include: {
         stocks: true,
         cells: { include: { cell: true } },
+        codes: { where: { type: "supplier" }, select: { code: true } },
         base: { select: { id: true, name: true, sku: true, images: true, cells: { where: { qty: { gt: 0 } }, include: { cell: true } } } },
         _count: { select: { kits: { where: { deletedAt: null } } } },
       },
@@ -99,6 +100,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
           langIssues: langIssues(p).map((x) => `${x.field}: ${x.words.join(", ")}`),
           name: p.draft ? `📝 ${ua(p)} (чернетка — не на сайті)` : ua(p),
           sku: p.sku,
+          // артикул постачальника: код із фіду + коди з накладних (без повторів)
+          supplierArt: [...new Set([p.supplierCode, ...p.codes.map((c) => c.code)].map((c) => c?.trim()).filter(Boolean))].join(", "),
           barcode: p.barcode,
           price: p.price,
           promPct: promMap.get(p.id)?.pct ?? null,
