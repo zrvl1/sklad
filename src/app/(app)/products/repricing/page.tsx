@@ -7,7 +7,38 @@ import { promCommissions } from "@/lib/commission";
 import { searchWords } from "@/lib/util";
 import RepricingTable from "./RepricingTable";
 
-type SP = Promise<{ q?: string; cat?: string; low?: string; prom?: string; page?: string }>;
+type SP = Promise<{ q?: string; cat?: string; low?: string; prom?: string; page?: string; up?: string }>;
+
+const roundUp = (v: number) => (v >= 100 ? Math.ceil(v / 10) * 10 : Math.ceil(v));
+
+/**
+ * Кандидати на підвищення ціни (лише пропозиція — ціну міняє власник):
+ *  • ходовий: продано ≥ 5 шт за 90 роб. днів → +10%;
+ *  • дешевий: ціна до 200 грн і є продажі → +10%, але не менше +10 грн;
+ *  • низька маржа: < 25% (з комісією Prom) і є продажі → до 30%.
+ * Береться найбільша з пропозицій, не більше +25% до поточної ціни. Без продажів за 90 днів — не підвищуємо.
+ */
+function raiseSuggestion(r: { price: number; cost: number; promPct: number | null; worst: number | null; sold: number }) {
+  if (!(r.price > 0) || r.sold <= 0) return null;
+  const why: string[] = [];
+  let best = r.price;
+  if (r.sold >= 5) {
+    best = Math.max(best, r.price * 1.1);
+    why.push(`ходовий (${r.sold} шт за 90 дн)`);
+  }
+  if (r.price < 200) {
+    best = Math.max(best, r.price * 1.1, r.price + 10);
+    why.push("дешевий, до 200 грн");
+  }
+  if (r.worst !== null && r.worst < 25 && r.cost > 0) {
+    const k = 1 - 0.3 - (r.promPct ?? 0) / 100;
+    if (k > 0) best = Math.max(best, r.cost / k);
+    why.push(`маржа ${Math.round(r.worst)}%`);
+  }
+  if (!why.length) return null;
+  const price = roundUp(Math.min(best, r.price * 1.25));
+  return price > r.price ? { price, reason: why.join(" · ") } : null;
+}
 const PAGE = 100;
 
 export default async function RepricingPage({ searchParams }: { searchParams: SP }) {
@@ -16,13 +47,16 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
   const sp = await searchParams;
   const q = sp.q?.trim() ?? "";
   const low = Number(sp.low) || 0; // показати лише з маржею нижче X%
-  const [products, cats] = await Promise.all([
+  const up = !!sp.up;
+  const { salesByBase } = await import("@/lib/demand");
+  const [products, cats, sales] = await Promise.all([
     db.product.findMany({
       where: { deletedAt: null, baseProductId: null, ...(q ? searchWords(q) : {}), ...(sp.cat ? { categoryName: sp.cat } : {}) },
       select: { id: true, name: true, nameTranslate: true, sku: true, images: true, price: true, cost: true, categoryName: true, stocks: { select: { qty: true } } },
       orderBy: { name: "asc" },
     }),
     db.product.findMany({ where: { deletedAt: null, categoryName: { not: null } }, distinct: ["categoryName"], select: { categoryName: true }, orderBy: { categoryName: "asc" } }),
+    salesByBase(90),
   ]);
   const prom = (await promCommissions(products.map((p) => p.id))).byProduct;
   let rows = products.map((p) => {
@@ -40,20 +74,29 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
       cost: p.cost,
       promPct: pct,
       worst: mp, // гірша з двох маржа (з Prom, якщо є)
+      sold: Math.round(sales.get(p.id)?.qty ?? 0),
     };
   });
   if (sp.prom) rows = rows.filter((r) => r.promPct);
   if (low) rows = rows.filter((r) => r.worst !== null && r.worst < low);
   if (low) rows.sort((a, b) => (a.worst ?? 0) - (b.worst ?? 0));
+  let withSug = rows.map((r) => ({ ...r, suggest: up ? raiseSuggestion(r) : null }));
+  if (up) {
+    withSug = withSug.filter((r) => r.suggest);
+    // спершу ті, що дають найбільше: продажі × приріст ціни
+    withSug.sort((a, b) => b.sold * (b.suggest!.price - b.price) - a.sold * (a.suggest!.price - a.price));
+  }
   const page = Math.max(1, Number(sp.page) || 1);
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE));
-  const shown = rows.slice((page - 1) * PAGE, page * PAGE);
+  const pages = Math.max(1, Math.ceil(withSug.length / PAGE));
+  const shown = withSug.slice((page - 1) * PAGE, page * PAGE);
+  const extraPerMonth = up ? withSug.reduce((s, r) => s + ((r.suggest!.price - r.price) * r.sold) / 3, 0) : 0;
   const qs = (p: number) => {
     const s = new URLSearchParams();
     if (q) s.set("q", q);
     if (sp.cat) s.set("cat", sp.cat);
     if (low) s.set("low", String(low));
     if (sp.prom) s.set("prom", "1");
+    if (up) s.set("up", "1");
     s.set("page", String(p));
     return `?${s}`;
   };
@@ -85,10 +128,20 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
         <label className="small" style={{ display: "flex", gap: 4, alignItems: "center" }}>
           <input type="checkbox" name="prom" value="1" defaultChecked={!!sp.prom} /> лише з комісією Prom
         </label>
+        <label className="small" style={{ display: "flex", gap: 4, alignItems: "center" }} title="Ходові (≥ 5 шт за 90 днів), дешеві до 200 грн і з маржею нижче 25% — з пропозицією нової ціни">
+          <input type="checkbox" name="up" value="1" defaultChecked={up} /> кандидати на підвищення
+        </label>
         <button className="btn">Показати</button>
-        <span className="small muted">знайдено: {rows.length}</span>
+        <span className="small muted">знайдено: {withSug.length}</span>
       </form>
-      <RepricingTable key={qs(page)} rows={shown} />
+      {up && (
+        <p className="panel small" style={{ marginTop: 0 }}>
+          <b>Кандидати на підвищення</b> — лише товари з продажами за 90 днів: ходові (≥ 5 шт) +10%; дешеві до 200 грн +10% (мінімум +10 грн); з маржею нижче 25% — до
+          30%. Не більше +25% за раз, заокруглено вгору до 10 грн. Товари без продажів тут не показуються — їх не підвищуємо. Якщо продажі збережуться, це приблизно{" "}
+          <b>+{Math.round(extraPerMonth).toLocaleString("uk-UA")} грн</b> прибутку на місяць. Ціни міняються лише після «Зберегти».
+        </p>
+      )}
+      <RepricingTable key={qs(page)} rows={shown} showSuggest={up} />
       {pages > 1 && (
         <div className="toolbar">
           {page > 1 && (

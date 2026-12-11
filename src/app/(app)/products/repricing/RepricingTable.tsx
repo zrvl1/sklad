@@ -4,7 +4,19 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { savePrices } from "./actions";
 
-type Row = { id: number; name: string; sku: string | null; image: string | null; category: string | null; stock: number; price: number; cost: number; promPct: number | null };
+type Row = {
+  id: number;
+  name: string;
+  sku: string | null;
+  image: string | null;
+  category: string | null;
+  stock: number;
+  price: number;
+  cost: number;
+  promPct: number | null;
+  sold?: number;
+  suggest?: { price: number; reason: string } | null;
+};
 
 const fmt = (v: number) => v.toLocaleString("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const color = (m: number) => (m < 15 ? "var(--err)" : m < 30 ? "var(--warn)" : "var(--ok)");
@@ -29,7 +41,7 @@ function Margins({ price, cost, promPct }: { price: number; cost: number; promPc
   );
 }
 
-export default function RepricingTable({ rows }: { rows: Row[] }) {
+export default function RepricingTable({ rows, showSuggest = false }: { rows: Row[]; showSuggest?: boolean }) {
   const [prices, setPrices] = useState<Record<number, string>>({});
   const [target, setTarget] = useState("30");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,6 +86,20 @@ export default function RepricingTable({ rows }: { rows: Row[] }) {
         >
           Підставити для всіх нижче цілі
         </button>
+        {showSuggest && (
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              const next: Record<number, string> = { ...prices };
+              for (const r of rows) if (r.suggest) next[r.id] = String(r.suggest.price);
+              setPrices(next);
+            }}
+            title="Вписати в «Нова ціна» пропозицію для всіх товарів на сторінці"
+          >
+            Підставити всі пропозиції
+          </button>
+        )}
         <span style={{ flex: 1 }} />
         {msg && <span className="small" style={{ color: msg.ok ? "var(--ok)" : "var(--err)" }}>{msg.text}</span>}
         <button type="button" className="btn primary" disabled={pending || !changes.length} onClick={save}>
@@ -86,12 +112,17 @@ export default function RepricingTable({ rows }: { rows: Row[] }) {
             <th style={{ width: 52 }} />
             <th>Товар</th>
             <th className="num">Залишок</th>
+            {showSuggest && <th className="num">Продано за 90 дн</th>}
             <th className="num">Собівартість</th>
             <th className="num">Ціна</th>
             <th className="num">Маржа зараз</th>
-            <th className="num" title={`Ціна, щоб маржа (з комісією Prom, якщо є) була ${t}%`}>
-              Ціна для {t}%
-            </th>
+            {showSuggest ? (
+              <th className="num">Пропозиція</th>
+            ) : (
+              <th className="num" title={`Ціна, щоб маржа (з комісією Prom, якщо є) була ${t}%`}>
+                Ціна для {t}%
+              </th>
+            )}
             <th style={{ width: 110 }}>Нова ціна</th>
             <th className="num">Маржа з новою</th>
           </tr>
@@ -99,7 +130,7 @@ export default function RepricingTable({ rows }: { rows: Row[] }) {
         <tbody>
           {rows.length === 0 && (
             <tr>
-              <td colSpan={9} className="muted">
+              <td colSpan={showSuggest ? 10 : 9} className="muted">
                 Нічого не знайдено
               </td>
             </tr>
@@ -123,6 +154,7 @@ export default function RepricingTable({ rows }: { rows: Row[] }) {
                   </div>
                 </td>
                 <td className="num">{r.stock}</td>
+                {showSuggest && <td className="num">{r.sold ?? 0}</td>}
                 <td className="num">{r.cost > 0 ? fmt(r.cost) : <span className="badge warn">немає</span>}</td>
                 <td className="num">
                   <b>{fmt(r.price)}</b>
@@ -131,7 +163,18 @@ export default function RepricingTable({ rows }: { rows: Row[] }) {
                   <Margins price={r.price} cost={r.cost} promPct={r.promPct} />
                 </td>
                 <td className="num">
-                  {s ? (
+                  {showSuggest ? (
+                    r.suggest ? (
+                      <>
+                        <button type="button" className="btn sm" onClick={() => setPrices({ ...prices, [r.id]: String(r.suggest!.price) })} title="Підставити в «Нова ціна»">
+                          {r.suggest.price} (+{Math.round(((r.suggest.price - r.price) / r.price) * 100)}%)
+                        </button>
+                        <div className="muted small">{r.suggest.reason}</div>
+                      </>
+                    ) : (
+                      <span className="muted">—</span>
+                    )
+                  ) : s ? (
                     <button type="button" className="btn sm" onClick={() => setPrices({ ...prices, [r.id]: String(s) })} title="Підставити в «Нова ціна»">
                       {s}
                     </button>
