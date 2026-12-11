@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     // фіди постачальників: РРЦ, наявність → ціни товарів (РРЦ × курс)
     const feeds: Record<string, unknown> = {};
     const { refreshSupplierFeed } = await import("@/lib/supplierFeed");
-    for (const sup of await db.supplier.findMany({ where: { feedUrl: { not: null } }, select: { id: true, name: true } })) {
+    for (const sup of await db.supplier.findMany({ where: { feedUrl: { startsWith: "http" } }, select: { id: true, name: true } })) {
       try {
         feeds[sup.name] = await refreshSupplierFeed(sup.id);
       } catch (e) {

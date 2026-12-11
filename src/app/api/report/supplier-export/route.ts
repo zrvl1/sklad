@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Повне вивантаження фіду постачальника (і, за ?own=1, власних товарів) для аналізу прайсів інших оптовиків.
- * Лише читання, адмін. ?supplier=SKS — частина назви постачальника.
+ * Лише читання, адмін. ?supplier=TATA — частина назви постачальника.
  */
 export async function GET(req: Request) {
   const user = await getUser();

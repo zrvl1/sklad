@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Тимчасовий аналіз прайсу іншого оптовика (DELI MOTO): для кожної позиції шукає схожий товар
- * у фіді SKS і серед власних товарів за збігом ключових слів (розміри, бренди, тип деталі).
- * Лише читання, адмін. Відповідь — TSV-текст: ?what=sks|own, ?min=0.5, ?offset, ?limit.
+ * серед власних товарів за збігом ключових слів (розміри, бренди, тип деталі).
+ * Лише читання, адмін. Відповідь — TSV-текст: ?min=0.5, ?offset, ?limit.
  */
 type Row = [string, string, number, string, string];
 
@@ -55,25 +55,16 @@ export async function GET(req: Request) {
   const user = await getUser();
   if (!user || user.role !== "admin") return new Response("forbidden", { status: 403 });
   const sp = new URL(req.url).searchParams;
-  const what = sp.get("what") === "own" ? "own" : "sks";
   const min = Number(sp.get("min") ?? 0.55) || 0.55;
   const offset = Number(sp.get("offset") ?? 0) || 0;
   const limit = Math.min(Number(sp.get("limit") ?? 400) || 400, 3000);
 
-  const targets: { id: string; name: string; price: number; cur: string; extra: string }[] =
-    what === "sks"
-      ? (
-          await db.supplierItem.findMany({
-            where: { supplier: { name: { contains: "SKS", mode: "insensitive" } } },
-            select: { code: true, name: true, price: true, currency: true, brand: true, qty: true },
-          })
-        ).map((i) => ({ id: i.code, name: i.name, price: i.price, cur: i.currency, extra: `${i.brand ?? ""}|${i.qty ?? ""}` }))
-      : (
-          await db.product.findMany({
-            where: { deletedAt: null, baseProductId: null },
-            select: { sku: true, id: true, name: true, nameTranslate: true, cost: true, price: true },
-          })
-        ).map((p) => ({ id: p.sku ?? String(p.id), name: `${p.nameTranslate ?? ""} ${p.name}`, price: p.cost, cur: "UAH", extra: String(p.price) }));
+  const targets: { id: string; name: string; price: number; cur: string; extra: string }[] = (
+    await db.product.findMany({
+      where: { deletedAt: null, baseProductId: null },
+      select: { sku: true, id: true, name: true, nameTranslate: true, cost: true, price: true },
+    })
+  ).map((p) => ({ id: p.sku ?? String(p.id), name: `${p.nameTranslate ?? ""} ${p.name}`, price: p.cost, cur: "UAH", extra: String(p.price) }));
 
   const tTok = targets.map((t) => tokens(t.name));
   const tType = targets.map((t) => firstCyr(t.name));
@@ -124,6 +115,6 @@ export async function GET(req: Request) {
       lines.push([code, src, usd, bestScore.toFixed(2), t.id, t.price, t.cur, t.extra, name.slice(0, 70), t.name.slice(0, 70)].join("\t"));
     }
   }
-  const head = `total=${rows.length} matched=${matched} min=${min} what=${what} offset=${offset}`;
+  const head = `total=${rows.length} matched=${matched} min=${min} offset=${offset}`;
   return new Response([head, ...lines.slice(offset, offset + limit)].join("\n"), { headers: { "content-type": "text/plain; charset=utf-8" } });
 }
