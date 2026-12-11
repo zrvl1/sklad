@@ -110,3 +110,25 @@ export async function hsSetTexts(items: HsTexts[]): Promise<{ ok: number; errors
   }
   return { ok, errors };
 }
+
+/** Усі товари Хорошопу (артикул, назва, видимість, наявність) — сторінками по 500 */
+export async function hsAllProducts(): Promise<{ article: string; title: string; display: boolean; presence: string }[]> {
+  const out: { article: string; title: string; display: boolean; presence: string }[] = [];
+  const txt = (v: unknown): string =>
+    typeof v === "string" ? v : v && typeof v === "object" ? String((v as Record<string, unknown>).ua ?? (v as Record<string, unknown>).ru ?? Object.values(v)[0] ?? "") : v == null ? "" : String(v);
+  for (let offset = 0; offset < 20000; offset += 500) {
+    const res = await call("catalog/export", { token: await token(), limit: 500, offset });
+    const list = (res.products ?? []) as Record<string, unknown>[];
+    for (const p of list) {
+      const d = p.display_in_showcase;
+      out.push({
+        article: String(p.article ?? "").trim(),
+        title: txt(p.title).trim(),
+        display: !(d === false || d === 0 || d === "0" || d === "false"),
+        presence: txt(p.presence).trim(),
+      });
+    }
+    if (list.length < 500) break;
+  }
+  return out;
+}

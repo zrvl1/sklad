@@ -60,6 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {can(user, "reports") && <Link href="/reports/abc">ABC-аналіз</Link>}
         {can(user, "reports") && can(user, "costs") && <Link href="/reports/import">Кандидати на імпорт</Link>}
         {can(user, "reports") && <Link href="/reports/site">Сайт і реклама (Google)</Link>}
+        {can(user, "reports") && <Link href="/reports/site-diff">Звірка зі сайтом</Link>}
         <Link href="/settings">{can(user, "settings") ? "Налаштування" : "Мій профіль"}</Link>
         <div className="bottom">
           <div>{user.name}</div>
