@@ -26,8 +26,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
   // картки-комплекти без пошуку ховаємо: менеджер бачить лише фізичні товари (у пошуку — показуємо з позначкою)
   if (!q && !sp.kits) where.baseProductId = null;
 
-  const [total, products] = await Promise.all([
+  const [total, inStock, pieces, products] = await Promise.all([
     db.product.count({ where }),
+    // підсумки по всьому списку (з урахуванням пошуку), не лише по сторінці
+    db.product.count({ where: { AND: [where, { stocks: { some: { qty: { gt: 0 } } } }] } }),
+    db.stockBalance.aggregate({ _sum: { qty: true }, where: { qty: { gt: 0 }, product: where } }),
     db.product.findMany({
       where,
       orderBy: sp.sort === "new" ? [{ createdAt: "desc" }, { id: "desc" }] : sp.sort === "old" ? [{ createdAt: "asc" }, { id: "asc" }] : { name: "asc" },
@@ -59,6 +62,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
   return (
     <>
       <h1>{sp.print ? "Друк цінників" : "Товари"}</h1>
+      <p className="muted small" style={{ marginTop: -6 }}>
+        {q ? "Знайдено" : "Усього"} товарів: <b>{total.toLocaleString("uk-UA")}</b> · у наявності: <b>{inStock.toLocaleString("uk-UA")}</b> · немає:{" "}
+        <b>{(total - inStock).toLocaleString("uk-UA")}</b> · штук на складі: <b>{(pieces._sum.qty ?? 0).toLocaleString("uk-UA", { maximumFractionDigits: 2 })}</b>
+      </p>
       <form className="toolbar">
         <input name="q" defaultValue={sp.q} placeholder="Назва, SKU, штрихкод, ID…" style={{ width: 340 }} autoFocus />
         {sp.print && <input type="hidden" name="print" value="1" />}
