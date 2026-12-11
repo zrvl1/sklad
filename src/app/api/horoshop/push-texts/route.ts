@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /**
- * Назви й описи → Хорошоп через API. Лише адміністратор.
+ * Назви, описи й бренди → Хорошоп через API. Лише адміністратор.
  * ?ids=1,2,3 — конкретні товари; ?hours=6 — усі, чиї тексти змінювали за останні N годин.
  */
 export async function GET(req: Request) {

@@ -90,6 +90,7 @@ export type HsTexts = {
   seo_title?: Record<string, string>;
   seo_description?: Record<string, string>;
   seo_keywords?: Record<string, string>;
+  brand?: string; // назва бренду (системний атрибут Хорошопу, фільтр «Бренд»)
 };
 
 /** Оновити назву й SEO товарів у Хорошопі (артикул = ID SalesDrive) */

@@ -190,8 +190,10 @@ export async function saveProduct(formData: FormData) {
 
   let productId: number;
   let opts: PushOpts = { ...ALL, withDetails: true };
+  let brandChanged = false;
   if (id) {
     const before = await db.product.findUniqueOrThrow({ where: { id } });
+    brandChanged = (before.manufacturer ?? null) !== (data.manufacturer ?? null);
     // відправляємо лише те, що змінилося (назва, ціна, собівартість, опис/характеристики)
     const beforeParams = normParams(before.params ?? "[]");
     if (before.description === null && !data.description) data.description = null;
@@ -268,8 +270,8 @@ export async function saveProduct(formData: FormData) {
   warn = [warn, await duplicateWarning(productId, saved.barcode, saved.sku)].filter(Boolean).join("; ");
 
   const res = await pushProduct(productId, opts);
-  // Хорошоп сам не оновлює назву й опис уже створених товарів — шлемо напряму через API
-  if (id && (opts.withName || opts.withDetails)) {
+  // Хорошоп сам не оновлює назву, опис і бренд уже створених товарів — шлемо напряму через API
+  if (id && (opts.withName || opts.withDetails || brandChanged)) {
     const { pushTextsToHoroshop } = await import("@/lib/hsTexts");
     const hsErr = await pushTextsToHoroshop([productId], { name: !!opts.withName, description: !!opts.withDetails });
     if (hsErr) warn = [warn, `Хорошоп: ${hsErr}`].filter(Boolean).join("; ");
