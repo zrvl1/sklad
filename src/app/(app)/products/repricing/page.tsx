@@ -89,7 +89,8 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
   const page = Math.max(1, Number(sp.page) || 1);
   const pages = Math.max(1, Math.ceil(withSug.length / PAGE));
   const shown = withSug.slice((page - 1) * PAGE, page * PAGE);
-  const extraPerMonth = up ? withSug.reduce((s, r) => s + ((r.suggest!.price - r.price) * r.sold) / 3, 0) : 0;
+  // 90 робочих днів ≈ 4,2 місяця (≈ 21,5 робочих дня на місяць)
+  const extraPerMonth = up ? withSug.reduce((s, r) => s + ((r.suggest!.price - r.price) * r.sold) / (90 / 21.5), 0) : 0;
   const qs = (p: number) => {
     const s = new URLSearchParams();
     if (q) s.set("q", q);
@@ -137,7 +138,7 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
       {up && (
         <p className="panel small" style={{ marginTop: 0 }}>
           <b>Кандидати на підвищення</b> — лише товари з продажами за 90 днів: ходові (≥ 5 шт) +10%; дешеві до 200 грн +10% (мінімум +10 грн); з маржею нижче 25% — до
-          30%. Не більше +25% за раз, заокруглено вгору до 10 грн. Товари без продажів тут не показуються — їх не підвищуємо. Якщо продажі збережуться, це приблизно{" "}
+          30%. Не більше ≈ +25% за раз (після заокруглення вгору до 10 грн може бути +26%). Товари без продажів тут не показуються — їх не підвищуємо. Якщо продажі збережуться, це приблизно{" "}
           <b>+{Math.round(extraPerMonth).toLocaleString("uk-UA")} грн</b> прибутку на місяць. Ціни міняються лише після «Зберегти».
         </p>
       )}
