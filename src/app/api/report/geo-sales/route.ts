@@ -1,5 +1,6 @@
 import { getUser } from "@/lib/auth";
 import { fetchOrdersPageLive } from "@/lib/orders";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -40,9 +41,13 @@ export async function GET(req: Request) {
       for (const [k, v] of Object.entries(o)) if (v && typeof v === "object" && !Array.isArray(v)) nested[k] = Object.keys(v as object);
       return Response.json({ orderKeys: Object.keys(o), deliveryKeys: Object.keys(dd), deliverySafe: pick(dd), nested, pagination: r.pagination, metaKeys: Object.keys((r.meta as object) ?? {}) });
     }
+    const ids = r.data.map((o) => Number(o.id)).filter(Number.isFinite);
+    const local = await db.sdOrder.findMany({ where: { id: { in: ids } }, select: { id: true, saleDate: true, site: true, pack: { select: { packedAt: true } } } });
+    const byId = new Map(local.map((l) => [l.id, l]));
     const rows = r.data.map((o) => {
       const dd = ((o.ord_delivery_data ?? []) as Record<string, unknown>[]).map(pick);
-      return { id: o.id, orderTime: o.orderTime, statusId: o.statusId, amount: o.paymentAmount, profit: o.profitAmount, delivery: dd };
+      const l = byId.get(Number(o.id));
+      return { id: o.id, orderTime: o.orderTime, statusId: o.statusId, amount: o.paymentAmount, profit: o.profitAmount, site: l?.site ?? null, packedAt: l?.pack?.packedAt ?? null, saleDate: l?.saleDate ?? null, delivery: dd };
     });
     return Response.json({ page, pagination: r.pagination, rows });
   } catch (e) {
