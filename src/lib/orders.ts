@@ -389,3 +389,10 @@ export async function fetchOrdersByStatusLive(statusIds: number[], fastFail = fa
   }
   return out;
 }
+
+/** Одна сторінка заявок (до 100) наживо — для звітів лише з адміністративних маршрутів. Контакти не зберігаємо. */
+export async function fetchOrdersPageLive(params: Record<string, string>, fastFail = true) {
+  if (!ordersEnabled()) throw new Error("Не налаштовано SALESDRIVE_ORDERS_KEY");
+  const r = await sdGetList({ limit: "100", ...params }, fastFail);
+  return { data: (r?.data ?? []) as Record<string, unknown>[], meta: r?.meta, totals: r?.totals, pagination: r?.pagination };
+}
