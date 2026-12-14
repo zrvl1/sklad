@@ -25,12 +25,12 @@ export default async function SalesReport({ searchParams }: { searchParams: SP }
 
   const [orders, lines, expenses] = await Promise.all([
     db.sdOrder.aggregate({
-      where: { orderTime: { gte: from, lte: to }, ...statusFilter },
+      where: { ...statusFilter, OR: [{ saleDate: { gte: from, lte: to } }, { saleDate: null, orderTime: { gte: from, lte: to } }] },
       _sum: { amount: true, costAmount: true, profit: true, commission: true },
       _count: true,
     }),
     db.sdOrderLine.findMany({
-      where: { order: { orderTime: { gte: from, lte: to }, ...statusFilter } },
+      where: { order: { ...statusFilter, OR: [{ saleDate: { gte: from, lte: to } }, { saleDate: null, orderTime: { gte: from, lte: to } }] } },
       include: {
         product: {
           select: { id: true, name: true, nameTranslate: true, cost: true, categoryName: true, kitQty: true, base: { select: { id: true, name: true, nameTranslate: true, cost: true, categoryName: true } } },

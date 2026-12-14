@@ -17,7 +17,7 @@ export async function monthSummary(from: Date, to: Date) {
   const statusFilter = await saleStatusFilter();
   const [orders, receipts, money] = await Promise.all([
     db.sdOrder.aggregate({
-      where: { orderTime: { gte: from, lt: to }, ...statusFilter },
+      where: { ...statusFilter, OR: [{ saleDate: { gte: from, lt: to } }, { saleDate: null, orderTime: { gte: from, lt: to } }] },
       _sum: { amount: true, costAmount: true, profit: true, commission: true },
       _count: true,
     }),

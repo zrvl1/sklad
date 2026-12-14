@@ -154,7 +154,8 @@ export function orderAnalytics(o: Record<string, unknown>) {
     return null;
   };
   const num = (v: string | null) => (v ? Number(v.replace(",", ".")) || 0 : 0);
-  const sale = find(/sale_?date|saledate|data_?prodaz|dataprodaz|prodazh/i);
+  // у SalesDrive дата продажу — поле paymentDate ("Статус: дата продажу")
+  const sale = scalar(o.paymentDate) ?? find(/sale_?date|saledate|data_?prodaz|dataprodaz|prodazh/i);
   return {
     utmSource: scalar(o.utmSource) ?? find(/utm_?source$/i),
     utmMedium: scalar(o.utmMedium) ?? find(/utm_?medium/i),
