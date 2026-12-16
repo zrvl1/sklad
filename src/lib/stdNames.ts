@@ -48,7 +48,7 @@ function tailOf(type: StdType, name: string, brand: string | null): string {
     .replace(W("(?:на|для) (?:мото(?:цикл[аи]?)?|мопед[аи]?|скутер[аи]?)"), " ")
     .replace(W("мото|мотоцикл[аи]?|мопед|gold|золот\\p{L}*|посилен\\p{L}*|усилен\\p{L}*|сальников\\p{L}*|o-?ring|гартован\\p{L}*|закален\\p{L}*|загартован\\p{L}*"), " ")
     .replace(/«[^»]*»/g, (x) => (/гарт|закал/i.test(x) ? " " : x));
-  for (const b of [...PART_BRANDS, ...(brand ? [brand] : [])]) t = t.replace(new RegExp(`(^|[\\s,(])${esc(b)}(?=$|[\\s,)])`, "gi"), "$1 ");
+  for (const b of [...PART_BRANDS, "Tata", "Тата", ...(brand ? [brand] : [])]) t = t.replace(new RegExp(`(^|[\\s,(])${esc(b)}(?=$|[\\s,)])`, "gi"), "$1 ");
   return t
     .replace(/«\s*»|"\s*"/g, " ")
     .replace(/\(\s*\)/g, " ")
