@@ -132,3 +132,23 @@ export async function hsAllProducts(): Promise<{ article: string; title: string;
   }
   return out;
 }
+
+/** Характеристики товарів (ключ — Name характеристики в шаблоні Хорошопу; кілька значень — через « ; ») */
+export async function hsSetCharacteristics(items: { article: string; characteristics: Record<string, unknown> }[]): Promise<{ ok: number; errors: string[]; log: unknown[] }> {
+  const errors: string[] = [];
+  const all: unknown[] = [];
+  let ok = 0;
+  for (let i = 0; i < items.length; i += 50) {
+    const chunk = items.slice(i, i + 50);
+    const res = await call("catalog/import", { token: await token(), products: chunk });
+    const log = (res.log ?? []) as { article?: string; status?: string; message?: string; info?: { code?: number; message?: string }[] }[];
+    all.push(...log);
+    for (const l of log) {
+      const info = l.info ?? [];
+      if (info.some((x) => x.code === 0) || (!info.length && /ok|warning/i.test(String(l.status ?? "ok")))) ok++;
+      else errors.push(`${l.article}: ${info.map((x) => x.message).join("; ") || l.message || l.status}`);
+    }
+    if (!log.length) ok += chunk.length;
+  }
+  return { ok, errors, log: all };
+}
