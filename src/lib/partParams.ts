@@ -33,16 +33,16 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
     PITCH,
     TEETH,
     { name: "Кількість шліців", short: "Шліців", kind: "num", key: true },
-    { name: "Діаметр посадковий, мм", short: "Ø посадки", kind: "num", tol: 0.5, key: true },
+    { name: "Діаметр посадковий, мм", short: "Діаметр посадки", kind: "num", tol: 0.5, key: true },
     THICK,
   ],
   "Зірка задня": [
     PITCH,
     TEETH,
-    { name: "Діаметр центрального отвору, мм", short: "Ø центру", kind: "num", tol: 0.5, key: true },
+    { name: "Діаметр центрального отвору, мм", short: "Діаметр центру", kind: "num", tol: 0.5, key: true },
     { name: "Кількість отворів кріплення", short: "Отворів", kind: "num", key: true },
     { name: "Міжцентрова відстань отворів, мм", short: "PCD", kind: "num", tol: 1, key: true },
-    { name: "Діаметр отворів, мм", short: "Ø отворів", kind: "num", tol: 0.5 },
+    { name: "Діаметр отворів, мм", short: "Діаметр отворів", kind: "num", tol: 0.5 },
     THICK,
   ],
   "Ланцюг привідний": [PITCH, { name: "Кількість ланок", short: "Ланок", kind: "num", key: true }],
@@ -82,17 +82,17 @@ PART_TEMPLATES["Фільтр повітряний"] = [
   { name: "Форма фільтра", short: "Форма", kind: "select", options: ["прямокутний", "круглий", "овальний", "конусний", "інше"], key: true },
   { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 1, key: true },
   { name: "Ширина, мм", short: "Шир.", kind: "num", tol: 1, key: true },
-  { name: "Висота, мм", short: "Вис.", kind: "num", tol: 1, key: true },
-  { name: "Діаметр зовнішній, мм", short: "Ø зовн.", kind: "num", tol: 1, key: true },
-  { name: "Діаметр внутрішній, мм", short: "Ø внутр.", kind: "num", tol: 1, key: true },
+  { name: "Висота, мм", short: "Висота", kind: "num", tol: 1, key: true },
+  { name: "Діаметр, мм", short: "Діаметр", kind: "num", tol: 1, key: true },
+  { name: "Діаметр отвору, мм", short: "Діаметр отвору", kind: "num", tol: 1, key: true },
   { name: "Матеріал", short: "Матеріал", kind: "select", options: ["папір", "поролон", "комбінований"] },
 ];
 
 PART_TEMPLATES["Фільтр масляний"] = [
   { name: "Тип масляного фільтра", short: "Тип", kind: "select", options: ["картридж (вставний)", "з різьбою (накручується)", "сітка"], key: true },
-  { name: "Висота, мм", short: "Вис.", kind: "num", tol: 1, key: true },
-  { name: "Діаметр зовнішній, мм", short: "Ø зовн.", kind: "num", tol: 1, key: true },
-  { name: "Діаметр внутрішній, мм", short: "Ø внутр.", kind: "num", tol: 1, key: true },
+  { name: "Висота, мм", short: "Висота", kind: "num", tol: 1, key: true },
+  { name: "Діаметр, мм", short: "Діаметр", kind: "num", tol: 1, key: true },
+  { name: "Діаметр отвору, мм", short: "Діаметр отвору", kind: "num", tol: 1, key: true },
   { name: "Різьблення", short: "Різьба", kind: "select", options: ["M20×1.5", "3/4-16 UNF", "M16×1.5", "інше"] },
 ];
 
@@ -151,7 +151,7 @@ export function sameSize(type: string, a: ProductParam[], b: ProductParam[]): bo
   });
 }
 
-/** Короткий рядок розмірів: «428 · Z15 · шліців 16 · Ø20» */
+/** Короткий рядок розмірів: «Крок 428 · Z 15 · Шліців 16» */
 export function sizeLine(type: string, params: ProductParam[]): string {
   const t = PART_TEMPLATES[type];
   if (!t) return "";
