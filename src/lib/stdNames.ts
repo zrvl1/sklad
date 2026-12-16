@@ -23,11 +23,12 @@ export type Parsed = { pitch: string; count: string; suffix: string; match: stri
 export function parseSize(type: StdType, name: string): Parsed {
   const s = cyr2lat(name);
   if (type === "Ланцюг привідний") {
-    const m = /(?<![\d.])(4[12]\d|5[23]\d|6[34]\d)\s*([A-Za-z]{0,4})\s*[-*x×]?\s*(\d{2,3})\s*L?(?![\d.])/i.exec(s);
+    // «L»/«T» лише впритул до числа й не початок слова: «520*13 Tekken» — T належить моделі
+    const m = /(?<![\d.])(4[12]\d|5[23]\d|6[34]\d)\s*([A-Za-z]{0,4})\s*[-*x×]?\s*(\d{2,3})(?:L(?![A-Za-z]))?(?![\d.])/i.exec(s);
     if (!m || Number(m[3]) < 60) return null;
     return { pitch: m[1], suffix: m[2].toUpperCase(), count: m[3], match: m[0], index: m.index };
   }
-  const m = /(?<![\d.])(4[12]\d|5[23]\d|6[34]\d)\s*H?\s*[-*x×]\s*(\d{2})\s*T?(?![\d.])/i.exec(s);
+  const m = /(?<![\d.])(4[12]\d|5[23]\d|6[34]\d)\s*H?\s*[-*x×]\s*(\d{2})(?:T(?![A-Za-z]))?(?![\d.])/i.exec(s);
   if (!m) return null;
   return { pitch: m[1], suffix: "", count: m[2], match: m[0], index: m.index };
 }
@@ -61,7 +62,9 @@ export function partBrand(name: string, manufacturer: string | null, vehicleBran
   const s = cyr2lat(name);
   for (const b of PART_BRANDS) if (new RegExp(`(^|[\\s,(])${esc(b)}(?=$|[\\s,)])`, "i").test(s)) return b;
   const m = manufacturer?.trim();
-  if (m && !vehicleBrands.has(m.toLowerCase()) && m.length <= 20) return m;
+  // постачальники й країни — не бренд запчастини
+  const NOT_BRANDS = /^(tata|тата|mot-?o(\.com)?|sks( service)?|китай|china|україна|ukraine)$/i;
+  if (m && !vehicleBrands.has(m.toLowerCase()) && !NOT_BRANDS.test(m) && m.length <= 20) return m;
   return null;
 }
 
