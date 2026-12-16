@@ -232,7 +232,8 @@ export function detectModels(texts: (string | null | undefined)[], known: KnownV
 
   const addModel = (brand: string, model: string, alias: string | null) => {
     if (ENGINE_FULL.test(model.replace(/\s/g, ""))) return; // це двигун — його візьме пошук двигунів
-    const hit = (alias && byAlias.get(norm(alias))) || byBM.get(`${norm(brand)}|${norm(model)}`) || null;
+    // «інші назви» моделі впізнаємо й без марки: «Tekken 250, MT Challenge 250» → Musstang Challenge 250
+    const hit = (alias && byAlias.get(norm(alias))) || byBM.get(`${norm(brand)}|${norm(model)}`) || byAlias.get(norm(model)) || null;
     if (hit) add({ vehicleId: hit.id, brand: hit.brand, model: hit.model, alias, kind: hit.kind, engine: false });
     else add({ vehicleId: null, brand, model, alias, kind: guessKind(brand, allText), engine: false });
   };
