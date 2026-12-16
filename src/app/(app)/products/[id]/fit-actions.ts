@@ -77,7 +77,8 @@ export async function saveFit(formData: FormData) {
   for (const vp of existing) {
     if (wanted.has(vp.vehicleId)) {
       const ver = wanted.get(vp.vehicleId)!;
-      if (vp.verified !== ver || vp.type !== type) await db.vehiclePart.update({ where: { id: vp.id }, data: { verified: ver, type } });
+      // тип зв'язку не переписуємо: одна й та сама деталь буває передньою на одній моделі й задньою на іншій
+      if (vp.verified !== ver) await db.vehiclePart.update({ where: { id: vp.id }, data: { verified: ver } });
       wanted.delete(vp.vehicleId);
       continue;
     }
