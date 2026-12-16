@@ -98,7 +98,11 @@ export async function saveFit(formData: FormData) {
     added++;
   }
 
-  const warn = await pushParams(changedParams);
+  let warn = await pushParams(changedParams);
+  // моделі ✓, марки, двигуни й розміри — у характеристики Хорошопу (фільтри на сайті), для основного товару й усіх карток
+  const { pushCharsToHoroshop } = await import("@/lib/hsChars");
+  const hsErr = await pushCharsToHoroshop(all.map((p) => p.id));
+  if (hsErr) warn = `${warn ? `${warn} ` : ""}Хорошоп: ${hsErr}`;
   await logAction(user.id, "fit-save", "product", baseId, { type, params: changedParams.length, added, removed });
   revalidatePath(`/products/${id}`);
   const msg = `Збережено: ${type}${changedParams.length ? " · розміри відправлено в SalesDrive" : ""}${added ? ` · додано моделей: ${added}` : ""}${removed ? ` · прибрано: ${removed}` : ""}`;

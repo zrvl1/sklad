@@ -85,7 +85,9 @@ export async function applyStd(formData: FormData) {
       touched.map((t) => t.id),
       { name: true, description: touched.some((t) => descIds.has(t.id)) }
     );
-    hs = err ? ` Хорошоп: ${err}` : " На Хорошоп відправлено.";
+    const { pushCharsToHoroshop } = await import("@/lib/hsChars");
+    const cErr = await pushCharsToHoroshop(touched.map((t) => t.id));
+    hs = err || cErr ? ` Хорошоп: ${err || cErr}` : " На Хорошоп відправлено (назви, описи, характеристики).";
   }
   await logAction(user.id, "std-names", "product", null, { ids: touched.map((t) => t.id) });
   revalidatePath("/products/std-names");
