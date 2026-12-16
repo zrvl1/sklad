@@ -16,7 +16,8 @@ export default async function AfterHoursPage({ searchParams }: { searchParams: P
   }
   const cfg = await afterHoursCfg();
   const guessFrom = cfg.fromStatusId ?? statuses.find((s) => /^нов/i.test(s.name) && !/смс|sms/i.test(s.name))?.id ?? "";
-  const guessTo = cfg.toStatusId ?? statuses.find((s) => /нов.*(смс|sms)/i.test(s.name))?.id ?? "";
+  const guessTo = cfg.toStatusId ?? statuses.find((s) => /нов.*(смс|sms)/i.test(s.name) && !/ранок|ранк/i.test(s.name))?.id ?? "";
+  const guessMorning = cfg.morningStatusId ?? statuses.find((s) => /(смс|sms).*ран/i.test(s.name))?.id ?? "";
   let log: AfterHoursLog[] = [];
   try {
     log = JSON.parse((await getSetting("afterHoursLog")) ?? "[]");
@@ -29,9 +30,10 @@ export default async function AfterHoursPage({ searchParams }: { searchParams: P
       <h1>Заявки в неробочий час</h1>
       {sp.msg && <div className="msg">{sp.msg}</div>}
       <p className="muted small">
-        Кожні 2 хвилини в неробочий час додаток переводить нові заявки зі статусу «з» у статус «на» (наприклад «Новий» → «Новий СМС»). У SalesDrive на
+        У неробочий час (увечері кожні 5 хв, уночі кожні 30 хв, зранку кожні 10 хв) додаток переводить нові заявки зі статусу «з» у статус «на» (наприклад «Новий» → «Новий СМС»). У SalesDrive на
         статус «на» налаштуйте автовідправку SMS — клієнт одразу отримає повідомлення, що замовлення прийнято й буде відправлене. Змінюються лише
-        заявки, створені в неробочий час; денні «Нові» менеджер опрацьовує сам.
+        заявки, створені в неробочий час; денні «Нові» менеджер опрацьовує сам. Увечері (після кінця дня до 23:59) — статус «на» з текстом
+        «відправимо завтра до 18:00»; з 00:00 до початку дня — ранковий статус з текстом «відправимо сьогодні до 18:00».
       </p>
       {!writeKeyConfigured() && (
         <div className="msg err">
@@ -60,6 +62,17 @@ export default async function AfterHoursPage({ searchParams }: { searchParams: P
             Статус «на» (з автоSMS)
             <select name="to" defaultValue={String(guessTo)}>
               <option value="">—</option>
+              {statuses.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Статус «на» вночі й зранку (з 00:00 до початку дня)
+            <select name="morning" defaultValue={String(guessMorning)}>
+              <option value="">— як увечері</option>
               {statuses.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}

@@ -9,13 +9,14 @@ import { fetchOrdersByStatusLive } from "./orders";
 export type AfterHoursCfg = {
   enabled: boolean;
   fromStatusId: number | null; // «Новий»
-  toStatusId: number | null; // «Новий СМС»
+  toStatusId: number | null; // «Новий СМС» (ввечері: «відправимо завтра до 18:00»)
+  morningStatusId: number | null; // «Новий смс ранок» (з 00:00 до початку дня: «відправимо сьогодні до 18:00»); порожньо — як увечері
   weekdayEnd: string; // Пн–Пт: після цього часу — неробочий (за замовчуванням 17:30)
   weekendEnd: string; // Сб–Нд (16:00)
   start: string; // з цього часу робочий день (10:00)
 };
 
-export const DEFAULT_CFG: AfterHoursCfg = { enabled: false, fromStatusId: null, toStatusId: null, weekdayEnd: "17:30", weekendEnd: "16:00", start: "09:00" };
+export const DEFAULT_CFG: AfterHoursCfg = { enabled: false, fromStatusId: null, toStatusId: null, morningStatusId: null, weekdayEnd: "17:30", weekendEnd: "16:00", start: "09:00" };
 
 export async function afterHoursCfg(): Promise<AfterHoursCfg> {
   try {
@@ -91,6 +92,11 @@ export async function runAfterHours(dryRun = false): Promise<{ checked: number; 
   if (!cfg.fromStatusId || !cfg.toStatusId) return { checked: 0, changed: [], skipped: "не вибрано статуси" };
   if (!dryRun && !writeKeyConfigured()) return { checked: 0, changed: [], skipped: "немає SALESDRIVE_ORDERS_WRITE_KEY" };
   const orders = await fetchOrdersByStatusLive([cfg.fromStatusId]);
+  // SMS іде в момент зміни статусу, тож «сьогодні/завтра» рахуємо від поточного часу: після півночі й до початку дня — ранковий статус
+  const now = kyivParts(new Date());
+  const morning = Boolean(cfg.morningStatusId) && now.min < mins(cfg.start);
+  const target = morning ? cfg.morningStatusId! : cfg.toStatusId;
+  const smsStatuses = [cfg.toStatusId, ...(cfg.morningStatusId ? [cfg.morningStatusId] : [])];
   const ageOf = (o: Record<string, unknown>) => Date.now() - new Date(String(o.orderTime).replace(" ", "T") + "+02:00").getTime();
   // Клієнт, якому за останні 18 год уже пішло SMS (його заявка вже в «Новий СМС»), вдруге SMS не отримує:
   // друга заявка лишається в «Новий» — менеджер побачить обидві зранку. Телефони ніде не зберігаються.
@@ -100,7 +106,7 @@ export async function runAfterHours(dryRun = false): Promise<{ checked: number; 
   });
   // другий запит (заявки в «Новий СМС») — лише коли є що переводити: бережемо добовий ліміт SalesDrive
   const smsPhones = new Set(
-    hasCandidates ? (await fetchOrdersByStatusLive([cfg.toStatusId])).filter((o) => ageOf(o) <= 18 * 3600_000).map(phoneOf).filter(Boolean) : []
+    hasCandidates ? (await fetchOrdersByStatusLive(smsStatuses)).filter((o) => ageOf(o) <= 18 * 3600_000).map(phoneOf).filter(Boolean) : []
   );
   // старіші заявки першими — SMS отримує перша заявка клієнта
   orders.sort((a, b) => String(a.orderTime ?? "").localeCompare(String(b.orderTime ?? "")));
@@ -118,11 +124,11 @@ export async function runAfterHours(dryRun = false): Promise<{ checked: number; 
     }
     if (phone) smsPhones.add(phone);
     if (dryRun) {
-      out.push({ at: new Date().toISOString(), id, ok: true, info: `змінилась би (заявка ${String(o.orderTime).slice(0, 16)})` });
+      out.push({ at: new Date().toISOString(), id, ok: true, info: `змінилась би → ${morning ? "ранковий" : "вечірній"} статус (заявка ${String(o.orderTime).slice(0, 16)})` });
       continue;
     }
-    const r = await sdUpdateStatus(id, cfg.toStatusId);
-    out.push({ at: new Date().toISOString(), id, ok: r.ok, info: r.ok ? "статус змінено" : `SalesDrive ${r.status}: ${r.text}` });
+    const r = await sdUpdateStatus(id, target);
+    out.push({ at: new Date().toISOString(), id, ok: r.ok, info: r.ok ? (morning ? "статус змінено (ранок)" : "статус змінено") : `SalesDrive ${r.status}: ${r.text}` });
   }
   if (!dryRun && out.length) {
     let log: AfterHoursLog[] = [];

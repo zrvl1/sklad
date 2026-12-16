@@ -13,11 +13,14 @@ export async function saveAfterHours(formData: FormData) {
     enabled: formData.get("enabled") === "on",
     fromStatusId: Number(formData.get("from")) || null,
     toStatusId: Number(formData.get("to")) || null,
+    morningStatusId: Number(formData.get("morning")) || null,
     weekdayEnd: t(formData.get("weekdayEnd"), DEFAULT_CFG.weekdayEnd),
     weekendEnd: t(formData.get("weekendEnd"), DEFAULT_CFG.weekendEnd),
     start: t(formData.get("start"), DEFAULT_CFG.start),
   };
   if (cfg.fromStatusId && cfg.fromStatusId === cfg.toStatusId) redirect("/settings/after-hours?msg=" + encodeURIComponent("Статуси «з» і «на» мають бути різні"));
+  if (cfg.morningStatusId && (cfg.morningStatusId === cfg.fromStatusId || cfg.morningStatusId === cfg.toStatusId))
+    redirect("/settings/after-hours?msg=" + encodeURIComponent("Ранковий статус має відрізнятися від статусів «з» і «на»"));
   await setSetting("afterHoursCfg", JSON.stringify(cfg));
   redirect("/settings/after-hours?msg=" + encodeURIComponent(cfg.enabled ? "Збережено й увімкнено" : "Збережено (вимкнено)"));
 }
