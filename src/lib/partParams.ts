@@ -22,7 +22,8 @@ export type ParamField = {
 const PITCH: ParamField = { name: "Крок ланцюга", short: "Крок", kind: "select", options: ["415", "420", "428", "520", "525", "530"], key: true };
 const TEETH: ParamField = { name: "Кількість зубів", short: "Z", kind: "num", key: true };
 const THICK: ParamField = { name: "Товщина, мм", short: "Товщ.", kind: "num", tol: 0.5 };
-const LEN: ParamField = { name: "Загальна довжина, мм", short: "L", kind: "num", tol: 10, key: true };
+// назви — як уже заведено в характеристиках товарів (щоб на сайті не було двох різних фільтрів)
+const LEN: ParamField = { name: "Довжина троса, мм", short: "L", kind: "num", tol: 10, key: true };
 const SHEATH: ParamField = { name: "Довжина кожуха, мм", short: "Кожух", kind: "num", tol: 10, key: true };
 const ENDS = ["бочонок", "кулька", "петля", "різьба", "гайка", "защіпка", "інше"];
 
@@ -31,7 +32,7 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
     PITCH,
     TEETH,
     { name: "Кількість шліців", short: "Шліців", kind: "num", key: true },
-    { name: "Діаметр посадки, мм", short: "Ø посадки", kind: "num", tol: 0.5, key: true },
+    { name: "Діаметр посадковий, мм", short: "Ø посадки", kind: "num", tol: 0.5, key: true },
     THICK,
   ],
   "Зірка задня": [
@@ -40,7 +41,7 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
     { name: "Діаметр центрального отвору, мм", short: "Ø центру", kind: "num", tol: 0.5, key: true },
     { name: "Кількість отворів кріплення", short: "Отворів", kind: "num", key: true },
     { name: "Міжцентрова відстань отворів, мм", short: "PCD", kind: "num", tol: 1, key: true },
-    { name: "Діаметр отворів кріплення, мм", short: "Ø отворів", kind: "num", tol: 0.5 },
+    { name: "Діаметр отворів, мм", short: "Ø отворів", kind: "num", tol: 0.5 },
     THICK,
   ],
   "Ланцюг привідний": [PITCH, { name: "Кількість ланок", short: "Ланок", kind: "num", key: true }],
