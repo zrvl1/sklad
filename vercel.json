@@ -9,11 +9,15 @@
     },
     {
       "path": "/api/cron/prom",
-      "schedule": "*/5 * * * *"
+      "schedule": "*/20 6-18 * * *"
     },
     {
       "path": "/api/cron/orders",
-      "schedule": "*/2 * * * *"
+      "schedule": "*/10 6-18 * * *"
+    },
+    {
+      "path": "/api/cron/orders",
+      "schedule": "*/30 0-5,19-23 * * *"
     }
   ]
 }

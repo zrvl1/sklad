@@ -4,7 +4,9 @@ import { backfillOrders, backfillState } from "@/lib/orders";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// Кожні 2 хвилини: якщо йде фонове завантаження заявок — ще одна порція (8 сторінок по 100)
+// Розклад (vercel.json, UTC): удень (8–21 за Києвом) кожні 10 хв, уночі кожні 30 хв —
+// щоб база Neon могла «засинати» (безкоштовний ліміт 100 CU-год/міс).
+// Якщо йде фонове завантаження заявок — ще одна порція (8 сторінок по 100).
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const given = req.headers.get("authorization") ?? "";

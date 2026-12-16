@@ -5,7 +5,7 @@ import { getSetting } from "@/lib/util";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// Кожні 5 хвилин (vercel.json): наявність SalesDrive → Prom, лише зміни. Увімкнення — у Налаштуваннях.
+// Кожні 20 хвилин у робочий час (vercel.json): наявність SalesDrive → Prom, лише зміни. Увімкнення — у Налаштуваннях.
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;
   const given = req.headers.get("authorization") ?? "";
