@@ -129,3 +129,30 @@ export async function copyFits(formData: FormData) {
   revalidatePath(`/products/${id}`);
   go(id, "msg", n ? `Скопійовано моделей: ${n} (позначено «імовірно» — перевірте)` : "Нових моделей немає — усі вже є");
 }
+
+const normV = (s: string) => s.toLowerCase().replace(/[\s\-_.()'"«»]/g, "");
+
+/** Швидко створити двигун або модель із картки товару; якщо такий уже є — повернути наявний (без дублів) */
+export async function quickVehicle(input: { kind: string; brand: string; model: string }): Promise<{ id: number; label: string; kind: string; existed: boolean } | { error: string }> {
+  await requirePerm("products.edit");
+  const engine = input.kind === "платформа";
+  const brand = engine ? "Двигун" : input.brand.trim();
+  const model = input.model.trim().replace(/\s+/g, " ");
+  if (!model || (!engine && !brand)) return { error: engine ? "Вкажіть код двигуна" : "Вкажіть марку і модель" };
+  const code = engine ? model.toUpperCase().replace(/\s+/g, "") : model;
+  const all = await db.vehicleModel.findMany({ select: { id: true, brand: true, model: true, kind: true, engine: true, aliases: true } });
+  const hit = all.find((v) =>
+    engine
+      ? v.kind === "платформа" && [v.model, v.engine ?? "", ...(v.aliases ?? "").split(",")].some((x) => x.trim() && normV(x) === normV(code))
+      : v.kind !== "платформа" &&
+        normV(v.brand) === normV(brand) &&
+        [v.model, ...(v.aliases ?? "").split(",")].some((x) => x.trim() && normV(x) === normV(model))
+  );
+  if (hit) return { id: hit.id, label: `${hit.brand} ${hit.model}`, kind: hit.kind, existed: true };
+  const kind = engine ? "платформа" : ["мотоцикл", "мопед", "скутер", "квадроцикл", "пітбайк", "мотоблок", "культиватор", "мінітрактор", "генератор", "інше"].includes(input.kind) ? input.kind : "мотоцикл";
+  const v = await db.vehicleModel.create({
+    data: { kind, brand, model: code, ...(engine ? { engine: code } : {}) },
+    select: { id: true, brand: true, model: true, kind: true },
+  });
+  return { id: v.id, label: `${v.brand} ${v.model}`, kind: v.kind, existed: false };
+}

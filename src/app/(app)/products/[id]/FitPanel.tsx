@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { copyFits, saveFit } from "./fit-actions";
+import { copyFits, quickVehicle, saveFit } from "./fit-actions";
 import type { ParamField } from "@/lib/partParams";
 
 type Vehicle = { id: number; label: string; kind: string };
@@ -25,8 +25,29 @@ export default function FitPanel(props: {
   const [vals, setVals] = useState<Record<string, string>>(props.values);
   const [fits, setFits] = useState<Fit[]>(props.fits);
   const [q, setQ] = useState("");
-  const byId = useMemo(() => new Map(props.vehicles.map((v) => [v.id, v])), [props.vehicles]);
-  const byLabel = useMemo(() => new Map(props.vehicles.map((v) => [v.label.toLowerCase(), v])), [props.vehicles]);
+  const [extra, setExtra] = useState<Vehicle[]>([]);
+  const [busy, setBusy] = useState("");
+  const [newKind, setNewKind] = useState("мотоцикл");
+  const vehicles = useMemo(() => [...props.vehicles, ...extra], [props.vehicles, extra]);
+  const byId = useMemo(() => new Map(vehicles.map((v) => [v.id, v])), [vehicles]);
+  const byLabel = useMemo(() => new Map(vehicles.map((v) => [v.label.toLowerCase(), v])), [vehicles]);
+  const nq = (s: string) => s.toLowerCase().replace(/[\s\-_.()'"«»]/g, "").replace(/^двигун/, "");
+  const similar = q.trim().length >= 2 ? vehicles.filter((v) => nq(v.label).includes(nq(q)) || nq(v.label.replace(/^Двигун /, "")) === nq(q)).slice(0, 8) : [];
+  const looksEngine = /^(двигун\s*)?[a-z]{0,3}\d{3}[a-z]{1,4}$/i.test(q.trim().replace(/[\s-]/g, "")) || /^двигун/i.test(q.trim());
+  const create = async (engine: boolean) => {
+    const t = q.trim().replace(/^двигун\s*/i, "");
+    const sp = t.indexOf(" ");
+    setBusy("…");
+    const r = await quickVehicle(engine ? { kind: "платформа", brand: "Двигун", model: t } : { kind: newKind, brand: sp > 0 ? t.slice(0, sp) : "", model: sp > 0 ? t.slice(sp + 1) : t });
+    if ("error" in r) {
+      setBusy(r.error);
+      return;
+    }
+    if (!byId.has(r.id)) setExtra([...extra, { id: r.id, label: r.label, kind: r.kind }]);
+    if (!fits.some((f) => f.id === r.id)) setFits([...fits, { id: r.id, verified: true }]);
+    setBusy(r.existed ? `«${r.label}» уже був у базі — додано його` : `Створено «${r.label}» і додано`);
+    setQ("");
+  };
   const fields = props.templates[type] ?? [];
   const have = new Set(fits.map((f) => f.id));
   const sugg = props.suggestions.filter((s) => !have.has(s.vehicleId) && byId.has(s.vehicleId));
@@ -119,13 +140,50 @@ export default function FitPanel(props: {
         </div>
         <input list={`veh-${props.productId}`} placeholder="Почніть вводити модель: KP2…" value={q} onChange={(e) => onQ(e.target.value)} style={{ minWidth: 280 }} />
         <datalist id={`veh-${props.productId}`}>
-          {props.vehicles
+          {vehicles
             .filter((v) => !have.has(v.id))
             .map((v) => (
               <option key={v.id} value={v.label} />
             ))}
         </datalist>
-        <span className="small muted"> Немає моделі? Додайте її в «Моделі й сумісність».</span>
+        {q.trim().length >= 2 && !byLabel.has(q.trim().toLowerCase()) && (
+          <div className="small" style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+            {similar.length > 0 && (
+              <>
+                <span className="muted">Уже є:</span>
+                {similar.map((v) => (
+                  <button key={v.id} type="button" className="btn sm" disabled={have.has(v.id)} onClick={() => { add(v.id); setQ(""); }}>
+                    + {v.label}
+                  </button>
+                ))}
+                <span className="muted">· немає потрібного?</span>
+              </>
+            )}
+            {looksEngine ? (
+              <button type="button" className="btn sm" onClick={() => create(true)}>
+                ＋ Створити двигун «{q.trim().replace(/^двигун\s*/i, "").toUpperCase()}»
+              </button>
+            ) : (
+              <>
+                <select value={newKind} onChange={(e) => setNewKind(e.target.value)}>
+                  {["мотоцикл", "квадроцикл", "скутер", "мопед", "пітбайк", "мотоблок", "інше"].map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+                <button type="button" className="btn sm" onClick={() => create(false)} title="Перше слово — марка, решта — модель">
+                  ＋ Створити модель «{q.trim()}»
+                </button>
+                <button type="button" className="btn sm" onClick={() => create(true)}>
+                  ＋ це двигун
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {busy && <div className="small muted" style={{ marginTop: 4 }}>{busy}</div>}
+        <div className="small muted" style={{ marginTop: 4 }}>
+          Двигун — пишіть код: «171FMM». Модель — «Марка Модель»: «Tekken 250».
+        </div>
 
         {sugg.length > 0 && (
           <div className="small" style={{ marginTop: 8 }}>
