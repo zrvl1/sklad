@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   let afterHours: unknown = null;
   try {
     const { afterHoursCfg, nowAfterHours, runAfterHours } = await import("@/lib/afterHours");
-    if (minute % 6 < 2 && (await afterHoursCfg()).enabled && (await nowAfterHours())) afterHours = await runAfterHours();
+    if ((await afterHoursCfg()).enabled && (await nowAfterHours())) afterHours = await runAfterHours();
   } catch (e) {
     afterHours = { error: e instanceof Error ? e.message : String(e) };
   }
