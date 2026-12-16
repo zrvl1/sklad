@@ -84,6 +84,14 @@ PART_TEMPLATES["Фільтр повітряний"] = [
   { name: "Матеріал", short: "Матеріал", kind: "select", options: ["папір", "поролон", "комбінований"] },
 ];
 
+PART_TEMPLATES["Фільтр масляний"] = [
+  { name: "Тип масляного фільтра", short: "Тип", kind: "select", options: ["картридж (вставний)", "з різьбою (накручується)", "сітка"], key: true },
+  { name: "Висота, мм", short: "Вис.", kind: "num", tol: 1, key: true },
+  { name: "Діаметр зовнішній, мм", short: "Ø зовн.", kind: "num", tol: 1, key: true },
+  { name: "Діаметр внутрішній, мм", short: "Ø внутр.", kind: "num", tol: 1, key: true },
+  { name: "Різьблення", short: "Різьба", kind: "select", options: ["M20×1.5", "3/4-16 UNF", "M16×1.5", "інше"] },
+];
+
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);
 
 /** Тип запчастини товару: заданий вручну або з назви */
