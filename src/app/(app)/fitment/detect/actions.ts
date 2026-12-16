@@ -116,7 +116,7 @@ export async function saveDetected(formData: FormData) {
     const exists = await db.vehiclePart.findFirst({ where: { vehicleId, productId }, select: { id: true } });
     if (exists) continue;
     await db.vehiclePart.create({
-      data: { vehicleId, productId, type: guessPartType(p.nameTranslate || p.name), verified: true, note: AUTO_NOTE },
+      data: { vehicleId, productId, type: guessPartType(p.nameTranslate || p.name), verified: false, note: AUTO_NOTE },
     });
     linked++;
     touched.add(vehicleId);

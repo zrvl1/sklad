@@ -1,6 +1,9 @@
 import { ua } from "@/lib/names";
 import PrintButton from "@/components/PrintButton";
 import ProductPhotos from "./ProductPhotos";
+import FitPanel from "./FitPanel";
+import { PART_TEMPLATES, TEMPLATE_TYPES, paramValue, productPartType, sameSize } from "@/lib/partParams";
+import { guessPartType } from "@/lib/fitSystems";
 import { productImages } from "@/lib/images";
 import { getSetting } from "@/lib/util";
 import { langIssues } from "@/lib/langcheck";
@@ -165,6 +168,34 @@ export default async function ProductPage({ params, searchParams }: Props) {
         };
       }
     }
+  }
+
+  // «Параметри й сумісність»: ведеться на основному фізичному товарі
+  const fitBase = product.base ?? product;
+  const fitType = productPartType(fitBase);
+  const fitParams = parseParams(fitBase.params);
+  const [fitVehicles, fitLinks] = await Promise.all([
+    db.vehicleModel.findMany({ select: { id: true, brand: true, model: true, kind: true }, orderBy: [{ brand: "asc" }, { model: "asc" }] }),
+    db.vehiclePart.findMany({ where: { productId: fitBase.id }, select: { vehicleId: true, verified: true } }),
+  ]);
+  const fitValues: Record<string, string> = {};
+  for (const tpl of Object.values(PART_TEMPLATES)) for (const f of tpl) fitValues[f.name] = paramValue(fitParams, f.name);
+  let fitSugg: { vehicleId: number; via: string }[] = [];
+  if (PART_TEMPLATES[fitType] && fitParams.length) {
+    const cands = await db.product.findMany({
+      where: { deletedAt: null, baseProductId: null, id: { not: fitBase.id }, params: { not: null }, vehicleParts: { some: {} } },
+      select: { id: true, name: true, nameTranslate: true, partType: true, params: true, sku: true, vehicleParts: { select: { vehicleId: true } } },
+    });
+    const seen = new Set(fitLinks.map((l) => l.vehicleId));
+    for (const c of cands) {
+      if (productPartType(c) !== fitType || !sameSize(fitType, fitParams, parseParams(c.params))) continue;
+      for (const vp of c.vehicleParts)
+        if (!seen.has(vp.vehicleId)) {
+          seen.add(vp.vehicleId);
+          fitSugg.push({ vehicleId: vp.vehicleId, via: c.sku ?? ua(c) });
+        }
+    }
+    fitSugg = fitSugg.slice(0, 60);
   }
 
   return (
@@ -373,6 +404,20 @@ export default async function ProductPage({ params, searchParams }: Props) {
             <button className="btn sm">Повторити</button>
           </form>
         </div>
+      )}
+      {!product.deletedAt && (
+        <FitPanel
+          productId={product.id}
+          type={fitType}
+          guessed={guessPartType(fitBase.nameTranslate || fitBase.name)}
+          types={TEMPLATE_TYPES}
+          templates={PART_TEMPLATES}
+          values={fitValues}
+          vehicles={fitVehicles.map((v) => ({ id: v.id, label: `${v.brand} ${v.model}`, kind: v.kind }))}
+          fits={fitLinks.map((l) => ({ id: l.vehicleId, verified: l.verified }))}
+          suggestions={fitSugg}
+          kitOf={product.base ? { id: product.base.id, label: ua(product.base) } : null}
+        />
       )}
 
       <div className="stats">

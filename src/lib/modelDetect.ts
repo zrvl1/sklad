@@ -149,6 +149,8 @@ function cleanItem(raw: string): { model: string; alias: string | null; stop: bo
     .replace(/^[,.;:]+|[,.;:]+$/g, "")
     .replace(/^\d{2,3}-[24]T\b\s*/i, "") // «300-4T JNC 300» — 300-4T це тип двигуна, не модель
     .replace(/\s+new$/i, "")
+    .replace(TAIL_JUNK, "")
+    .replace(/(\d{2,3})\s*cc\b/gi, "$1") // «SharX 250cc» → «SharX 250»
     .trim();
   if (!model && inner) {
     model = inner;
@@ -158,6 +160,10 @@ function cleanItem(raw: string): { model: string; alias: string | null; stop: bo
   if (!model) return stop ? { model: "", alias, stop } : null;
   return { model, alias, stop };
 }
+
+/** Бренд товару чи постачальника в кінці назви — не частина моделі: «Lifan KPR250 Crane Moto», «Region 250 Zhenghe» */
+const TAIL_JUNK =
+  /(?:\s+(?:crane|moto|zhenghe|viper|temo|yongli|ttg|choho|sfr|gold|kmc|did|jt|ngk|std|oem|excellent|original|mototraktor|tata|china))+$/i;
 
 const NOT_MODELS = new Set(["gold", "std", "pro", "lite", "ttg", "sfr", "choho", "set", "kit", "oem", "new"]);
 

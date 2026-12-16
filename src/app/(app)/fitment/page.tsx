@@ -48,7 +48,10 @@ export default async function FitmentPage({ searchParams }: { searchParams: Prom
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Моделі техніки й сумісність деталей</h1>
         <span className="spacer" />
-        <Link className="btn primary" href="/fitment/parts">
+        <Link className="btn primary" href="/fitment/pick" title="Підбір за моделлю і розмірами, як фільтри на сайті">
+          Підбір
+        </Link>
+        <Link className="btn" href="/fitment/parts">
           Пошук деталі
         </Link>
         {canEdit && (

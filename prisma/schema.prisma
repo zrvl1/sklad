@@ -139,6 +139,7 @@ model Product {
   description      String?        // опис (HTML або текст), іде в SalesDrive
   descriptionTranslate String?    // опис другою мовою (у SalesDrive: descriptionTranslate)
   params           String?        // характеристики: JSON [{name, type, value}]
+  partType         String?        // тип запчастини для бази сумісності («Зірка передня», «Трос газу»); порожньо — з назви
   search           String         @default("") // нижній регістр: назва + sku + штрихкод + ID, для пошуку
   deletedAt        DateTime?      // видалено (у CRM або з додатку) — у списках не показується, історія зберігається
   /// Чернетка: створив менеджер/комірник (з приходу), у SalesDrive і на сайт не йде, поки власник не заповнить і не опублікує
