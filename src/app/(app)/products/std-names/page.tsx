@@ -5,6 +5,7 @@ import { parseParams } from "@/lib/salesdrive";
 import { productPartType } from "@/lib/partParams";
 import { STD_TYPES, buildStd, partBrand, type StdType } from "@/lib/stdNames";
 import { applyStd } from "./actions";
+import { verifiedFits } from "@/lib/fitsText";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,8 @@ export default async function StdNamesPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams;
   const type = (STD_TYPES as readonly string[]).includes(sp.type ?? "") ? (sp.type as StdType) : STD_TYPES[0];
   const show = sp.show ?? "changed"; // changed | all
+  const q = (sp.q ?? "").trim().toLowerCase(); // фільтр за назвою/артикулом, напр. «SFR»
+  const dAll = sp.dall === "1"; // відмітити опис у всіх рядках
   const vehicleBrands = new Set((await db.vehicleModel.findMany({ select: { brand: true }, distinct: ["brand"] })).map((v) => v.brand.toLowerCase()));
   const all = await db.product.findMany({
     where: { deletedAt: null, draft: false },
@@ -23,20 +26,32 @@ export default async function StdNamesPage({ searchParams }: { searchParams: SP 
     orderBy: { name: "asc" },
   });
   const counts: Record<string, number> = {};
-  const rows = [];
+  const mine = [];
   for (const p of all) {
     const t = productPartType(p);
     if (!(STD_TYPES as readonly string[]).includes(t)) continue;
     counts[t] = (counts[t] ?? 0) + 1;
     if (t !== type) continue;
-    const r = buildStd(type, { name: p.name, nameTranslate: p.nameTranslate, params: parseParams(p.params) }, partBrand(p.nameTranslate || p.name, p.manufacturer, vehicleBrands));
+    if (q && !`${p.nameTranslate ?? ""} ${p.name} ${p.sku ?? ""}`.toLowerCase().includes(q)) continue;
+    mine.push(p);
+  }
+  const fitsMap = await verifiedFits(mine);
+  const rows = [];
+  for (const p of mine) {
+    const fits = fitsMap.get(p.id) ?? null;
+    const r = buildStd(type, { name: p.name, nameTranslate: p.nameTranslate, params: parseParams(p.params) }, partBrand(p.nameTranslate || p.name, p.manufacturer, vehicleBrands), fits);
     const oldUa = p.nameTranslate || p.name;
     const changed = r.ok && (r.nameUa !== oldUa || r.nameRu !== p.name);
-    if (show === "changed" && r.ok && !changed && !r.addParams.length) continue;
+    if (show === "changed" && !dAll && r.ok && !changed && !r.addParams.length) continue;
     const descLen = (p.descriptionTranslate || p.description || "").replace(/<[^>]+>/g, "").trim().length;
-    rows.push({ p, r, oldUa, changed, descLen });
+    rows.push({ p, r, oldUa, changed, descLen, nFits: (fits?.models.length ?? 0) + (fits?.engines.length ?? 0) });
   }
-  const back = `/products/std-names?type=${encodeURIComponent(type)}&show=${show}`;
+  const qs = (o: Record<string, string>) => {
+    const u = new URLSearchParams({ type, show, ...(q ? { q: sp.q!.trim() } : {}), ...(dAll ? { dall: "1" } : {}), ...o });
+    for (const [k, v] of [...u]) if (!v) u.delete(k);
+    return `/products/std-names?${u}`;
+  };
+  const back = qs({});
 
   return (
     <>
@@ -58,8 +73,18 @@ export default async function StdNamesPage({ searchParams }: { searchParams: SP 
           </Link>
         ))}
         <span className="spacer" />
-        <Link className="btn sm" href={`/products/std-names?type=${encodeURIComponent(type)}&show=${show === "all" ? "changed" : "all"}`}>
+        <form method="get" style={{ display: "flex", gap: 6 }}>
+          <input type="hidden" name="type" value={type} />
+          <input type="hidden" name="show" value={show} />
+          {dAll && <input type="hidden" name="dall" value="1" />}
+          <input name="q" defaultValue={sp.q ?? ""} placeholder="SFR, CM0272…" style={{ width: 140 }} />
+          <button className="btn sm">Знайти</button>
+        </form>
+        <Link className="btn sm" href={qs({ show: show === "all" ? "changed" : "all" })}>
           {show === "all" ? "Лише ті, що зміняться" : "Показати всі"}
+        </Link>
+        <Link className="btn sm" href={qs({ dall: dAll ? "" : "1" })}>
+          {dAll ? "Описи: лише короткі" : "Відмітити всі описи"}
         </Link>
       </div>
       <form action={applyStd}>
@@ -76,13 +101,13 @@ export default async function StdNamesPage({ searchParams }: { searchParams: SP 
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ p, r, oldUa, changed, descLen }) => {
+            {rows.map(({ p, r, oldUa, changed, descLen, nFits }) => {
               const len = Math.max(r.nameUa.length, r.nameRu.length);
               return (
                 <tr key={p.id}>
                   <td>{r.ok && changed ? <input type="checkbox" name="n" value={p.id} defaultChecked={len <= 110} /> : <span className="muted">—</span>}</td>
                   <td title={`Зараз опис: ${descLen} знаків`}>
-                    {r.ok ? <input type="checkbox" name="d" value={p.id} defaultChecked={descLen < 80} /> : null}
+                    {r.ok ? <input type="checkbox" name="d" value={p.id} defaultChecked={dAll || descLen < 80} /> : null}
                     <div className="small muted">{descLen}</div>
                   </td>
                   <td className="small">
@@ -97,6 +122,12 @@ export default async function StdNamesPage({ searchParams }: { searchParams: SP 
                       <>
                         <b>{r.nameUa}</b>
                         <div className="muted">{r.nameRu}</div>
+                        <details>
+                          <summary className="muted">
+                            опис ({nFits ? `підходить до: ${nFits} ✓ з бази` : "підходить до: з назви"})
+                          </summary>
+                          <div className="panel" style={{ maxWidth: 560 }} dangerouslySetInnerHTML={{ __html: r.descUa }} />
+                        </details>
                       </>
                     ) : (
                       <span className="muted">{r.why}</span>

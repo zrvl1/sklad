@@ -68,6 +68,17 @@ export function partBrand(name: string, manufacturer: string | null, vehicleBran
   return null;
 }
 
+/** 1 зуб, 2 зуби, 5 зубів (форми: один, кілька, багато) */
+const plural = (n: string, one: string, few: string, many: string) => {
+  const k = Number(n);
+  if (!Number.isInteger(k)) return many;
+  const d = k % 10, h = k % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+};
+
+/** Перевірені (✓) моделі й двигуни з бази сумісності — для блоку «Підходить до» */
+export type Fits = { models: string[]; engines: string[] };
+
 export type StdResult = {
   ok: boolean;
   why?: string;
@@ -83,7 +94,8 @@ export type StdResult = {
 export function buildStd(
   type: StdType,
   p: { name: string; nameTranslate: string | null; params: ProductParam[] },
-  brand: string | null
+  brand: string | null,
+  fits?: Fits | null
 ): StdResult {
   const ua0 = p.nameTranslate?.trim() || p.name;
   const ru0 = p.name;
@@ -156,11 +168,11 @@ export function buildStd(
   const what = chain ? `Привідний ланцюг ${code}${brand ? ` ${brand}` : ""}` : `${type === "Зірка передня" ? "Передня" : "Задня"} зірка ${code}${brand ? ` ${brand}` : ""}`;
   const whatRu = chain ? `Приводная цепь ${code}${brand ? ` ${brand}` : ""}` : `${type === "Зірка передня" ? "Передняя" : "Задняя"} звезда ${code}${brand ? ` ${brand}` : ""}`;
   const introUa = chain
-    ? `${what}: крок ${pitch}, ${count} ланок${tailUa ? `, для ${tailUa}` : ""}.${heavy ? " Посилений ланцюг для мотоциклів 125–300 см³." : ""}`
-    : `${what}: крок ланцюга ${pitch}, ${count} зубів${tailUa ? `, для ${tailUa}` : ""}.`;
+    ? `${what}: крок ${pitch}, ${count} ${plural(count, "ланка", "ланки", "ланок")}${tailUa ? `, для ${tailUa}` : ""}.${heavy ? " Посилений ланцюг для мотоциклів 125–300 см³." : ""}`
+    : `${what}: крок ланцюга ${pitch}, ${count} ${plural(count, "зуб", "зуби", "зубів")}${tailUa ? `, для ${tailUa}` : ""}.`;
   const introRu = chain
-    ? `${whatRu}: шаг ${pitch}, ${count} звеньев${tailRu ? `, для ${tailRu}` : ""}.${heavy ? " Усиленная цепь для мотоциклов 125–300 см³." : ""}`
-    : `${whatRu}: шаг цепи ${pitch}, ${count} зубьев${tailRu ? `, для ${tailRu}` : ""}.`;
+    ? `${whatRu}: шаг ${pitch}, ${count} ${plural(count, "звено", "звена", "звеньев")}${tailRu ? `, для ${tailRu}` : ""}.${heavy ? " Усиленная цепь для мотоциклов 125–300 см³." : ""}`
+    : `${whatRu}: шаг цепи ${pitch}, ${count} ${plural(count, "зуб", "зуба", "зубьев")}${tailRu ? `, для ${tailRu}` : ""}.`;
   const howUa = chain
     ? `<p><b>Як підібрати:</b> порівняйте крок (маркування на пластинах ланцюга) і кількість ланок зі старим ланцюгом. Довший ланцюг можна вкоротити під потрібну довжину. Не впевнені — напишіть модель мотоцикла і розміри зірок, підберемо.</p>\n<p>Перевіряйте натяг ланцюга кожні 500 км і змащуйте його після дощу та миття.</p>`
     : type === "Зірка передня"
@@ -172,7 +184,29 @@ export function buildStd(
       ? `<p><b>Как подобрать:</b> сравните шаг цепи, количество зубьев и посадку (количество шлицов, диаметр) со старой звездой. Не уверены — напишите модель мотоцикла и код двигателя, подберём.</p>\n<p>Меняйте звёзды вместе с цепью: изношенная звезда быстро «съедает» новую цепь.</p>`
       : `<p><b>Как подобрать:</b> сравните шаг цепи, количество зубьев, диаметр центрального отверстия и расположение отверстий крепления со старой звездой. Не уверены — напишите модель мотоцикла, подберём.</p>\n<p>Меняйте звёзды вместе с цепью: изношенная звезда быстро «съедает» новую цепь.</p>`;
 
-  const descUa = `<p>${introUa}</p>\n<h3>Характеристики</h3>\n${table([...extraUa, ...rowsUa])}\n${li(tailUa).replace("__H__", "Підходить до")}${howUa}`;
-  const descRu = `<p>${introRu}</p>\n<h3>Характеристики</h3>\n${table([...extraRu, ...rowsUa.map(([a, b]) => [RU[a] ?? a, b] as const)])}\n${li(tailRu).replace("__H__", "Подходит к")}${howRu}`;
+  // «Підходить до»: перевірені моделі й двигуни з бази сумісності, а якщо їх немає — моделі з назви
+  const ul = (items: string[]) => `<ul>\n${items.map((x) => `<li>${x}</li>`).join("\n")}\n</ul>\n`;
+  const hasFits = Boolean(fits && (fits.models.length || fits.engines.length));
+  const fitsUa = hasFits ? `<h3>Підходить до</h3>\n${ul([...fits!.models, ...fits!.engines.map((e) => `двигун ${e}`)])}` : li(tailUa).replace("__H__", "Підходить до");
+  const fitsRu = hasFits ? `<h3>Подходит к</h3>\n${ul([...fits!.models, ...fits!.engines.map((e) => `двигатель ${e}`)])}` : li(tailRu).replace("__H__", "Подходит к");
+
+  // посадка словами — щоб покупець звірив зі своєю зіркою без таблиці
+  const v = (n: string) => paramValue(all, n).replace(".", ",");
+  let fitUa = "";
+  let fitRu = "";
+  if (type === "Зірка задня" && v("Діаметр центрального отвору, мм") && v("Кількість отворів кріплення")) {
+    const holes = v("Кількість отворів кріплення");
+    const hd = v("Діаметр отворів, мм");
+    const pcd = v("Міжцентрова відстань отворів, мм");
+    fitUa = `<p><b>Посадка:</b> центральний отвір ${v("Діаметр центрального отвору, мм")} мм, ${holes} ${plural(holes, "отвір", "отвори", "отворів")} кріплення${hd ? ` по ${hd} мм` : ""}${pcd ? `, міжцентрова відстань ${pcd} мм` : ""}.</p>\n`;
+    fitRu = `<p><b>Посадка:</b> центральное отверстие ${v("Діаметр центрального отвору, мм")} мм, ${holes} ${plural(holes, "отверстие", "отверстия", "отверстий")} крепления${hd ? ` по ${hd} мм` : ""}${pcd ? `, межцентровое расстояние ${pcd} мм` : ""}.</p>\n`;
+  }
+  if (type === "Зірка передня" && v("Кількість шліців") && v("Діаметр посадковий, мм")) {
+    fitUa = `<p><b>Посадка:</b> ${v("Кількість шліців")} ${plural(v("Кількість шліців"), "шліц", "шліци", "шліців")}, посадковий діаметр ${v("Діаметр посадковий, мм")} мм.</p>\n`;
+    fitRu = `<p><b>Посадка:</b> ${v("Кількість шліців")} ${plural(v("Кількість шліців"), "шлиц", "шлица", "шлицов")}, посадочный диаметр ${v("Діаметр посадковий, мм")} мм.</p>\n`;
+  }
+
+  const descUa = `<p>${introUa}</p>\n<h3>Характеристики</h3>\n${table([...extraUa, ...rowsUa])}\n${fitUa}${fitsUa}${howUa}`;
+  const descRu = `<p>${introRu}</p>\n<h3>Характеристики</h3>\n${table([...extraRu, ...rowsUa.map(([a, b]) => [RU[a] ?? a, b] as const)])}\n${fitRu}${fitsRu}${howRu}`;
   return { ok: true, nameUa, nameRu, addParams, descUa, descRu };
 }

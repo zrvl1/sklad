@@ -9,6 +9,7 @@ import { refreshSearch } from "@/lib/codes";
 import { isSalesDriveConfigured, parseParams, productToSd, sdUpdateProducts } from "@/lib/salesdrive";
 import { productPartType } from "@/lib/partParams";
 import { STD_TYPES, buildStd, partBrand, type StdType } from "@/lib/stdNames";
+import { verifiedFits } from "@/lib/fitsText";
 
 /** Застосувати стандартні назви (і, де відмічено, описи) до вибраних зірок і ланцюгів; усе перераховується тут, а не береться з форми */
 export async function applyStd(formData: FormData) {
@@ -22,6 +23,7 @@ export async function applyStd(formData: FormData) {
 
   const vehicleBrands = new Set((await db.vehicleModel.findMany({ select: { brand: true }, distinct: ["brand"] })).map((v) => v.brand.toLowerCase()));
   const products = await db.product.findMany({ where: { id: { in: ids }, deletedAt: null } });
+  const fitsMap = await verifiedFits(products);
   const touched: { id: number; name: boolean; details: boolean }[] = [];
   let skipped = 0;
   for (const p of products) {
@@ -31,7 +33,7 @@ export async function applyStd(formData: FormData) {
       continue;
     }
     const params = parseParams(p.params);
-    const r = buildStd(type, { name: p.name, nameTranslate: p.nameTranslate, params }, partBrand(p.nameTranslate || p.name, p.manufacturer, vehicleBrands));
+    const r = buildStd(type, { name: p.name, nameTranslate: p.nameTranslate, params }, partBrand(p.nameTranslate || p.name, p.manufacturer, vehicleBrands), fitsMap.get(p.id));
     if (!r.ok) {
       skipped++;
       continue;
