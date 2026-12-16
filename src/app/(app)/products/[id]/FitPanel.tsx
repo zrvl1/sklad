@@ -88,9 +88,9 @@ export default function FitPanel(props: {
             </select>
           </label>
           {fields.map((f, i) => (
-            <label key={`${type}-${f.name}`} title={f.name}>
+            <label key={`${type}-${f.name}`} title={f.name} style={{ whiteSpace: "nowrap" }}>
               {f.short}
-              {f.name.includes(", мм") && <span className="muted">, мм</span>}
+              {f.name.includes(", мм") && <span className="muted" style={{ whiteSpace: "nowrap" }}> мм</span>}
               <br />
               {f.kind === "select" ? (
                 <select name={`pp_${i}`} value={vals[f.name] ?? ""} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })}>
