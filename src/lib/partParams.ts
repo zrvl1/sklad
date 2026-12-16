@@ -25,6 +25,7 @@ const THICK: ParamField = { name: "Товщина, мм", short: "Товщ.", ki
 // назви — як уже заведено в характеристиках товарів (щоб на сайті не було двох різних фільтрів)
 const LEN: ParamField = { name: "Довжина троса, мм", short: "L", kind: "num", tol: 10, key: true };
 const SHEATH: ParamField = { name: "Довжина кожуха, мм", short: "Кожух", kind: "num", tol: 10, key: true };
+const EXIT = (side: string): ParamField => ({ name: "Вихід троса, мм", short: `Вихід (${side})`, kind: "num", tol: 5, key: true });
 const ENDS = ["бочонок", "кулька", "петля", "різьба", "гайка", "защіпка", "інше"];
 
 export const PART_TEMPLATES: Record<string, ParamField[]> = {
@@ -48,6 +49,7 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
   "Трос газу": [
     LEN,
     SHEATH,
+    EXIT("карбюратор"),
     { name: "Кількість тросів", short: "Тросів", kind: "select", options: ["1", "2"], key: true },
     { name: "Наконечник біля ручки", short: "Біля ручки", kind: "select", options: ENDS },
     { name: "Наконечник з боку карбюратора", short: "Біля карбюратора", kind: "select", options: ENDS },
@@ -56,6 +58,7 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
   "Трос зчеплення": [
     LEN,
     SHEATH,
+    EXIT("двигун"),
     { name: "Наконечник біля ручки", short: "Біля ручки", kind: "select", options: ENDS },
     { name: "Наконечник з боку двигуна", short: "Біля двигуна", kind: "select", options: ENDS },
     { name: "Різьба регулювальника", short: "Регулювальник", kind: "select", options: ["немає", "M6", "M8", "M10", "M12"] },
@@ -63,6 +66,7 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
   "Трос гальма": [
     LEN,
     SHEATH,
+    EXIT("гальмо"),
     { name: "Наконечник біля ручки", short: "Біля ручки", kind: "select", options: ENDS },
     { name: "Наконечник з боку гальма", short: "Біля гальма", kind: "select", options: ENDS },
   ],
