@@ -74,6 +74,16 @@ export const PART_TEMPLATES: Record<string, ParamField[]> = {
   ],
 };
 
+PART_TEMPLATES["Фільтр повітряний"] = [
+  { name: "Форма фільтра", short: "Форма", kind: "select", options: ["прямокутний", "круглий", "овальний", "конусний", "інше"], key: true },
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 1, key: true },
+  { name: "Ширина, мм", short: "Шир.", kind: "num", tol: 1, key: true },
+  { name: "Висота, мм", short: "Вис.", kind: "num", tol: 1, key: true },
+  { name: "Діаметр зовнішній, мм", short: "Ø зовн.", kind: "num", tol: 1, key: true },
+  { name: "Діаметр внутрішній, мм", short: "Ø внутр.", kind: "num", tol: 1, key: true },
+  { name: "Матеріал", short: "Матеріал", kind: "select", options: ["папір", "поролон", "комбінований"] },
+];
+
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);
 
 /** Тип запчастини товару: заданий вручну або з назви */
@@ -119,8 +129,10 @@ export function sizeKey(type: string, params: ProductParam[]): string | null {
 export function sameSize(type: string, a: ProductParam[], b: ProductParam[]): boolean {
   const t = PART_TEMPLATES[type];
   if (!t) return false;
-  const keys = t.filter((f) => f.key);
-  return keys.every((f) => {
+  // порівнюємо key-поля, заповнені хоча б в одному товарі (у круглого фільтра немає довжини, у прямокутного — діаметрів)
+  const used = t.filter((f) => f.key && (paramValue(a, f.name) || paramValue(b, f.name)));
+  if (used.length < 2) return false;
+  return used.every((f) => {
     const va = paramValue(a, f.name),
       vb = paramValue(b, f.name);
     return Boolean(va && vb) && matchField(f, va, vb);
