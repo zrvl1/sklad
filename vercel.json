@@ -13,11 +13,15 @@
     },
     {
       "path": "/api/cron/orders",
-      "schedule": "*/10 6-18 * * *"
+      "schedule": "*/10 6-14 * * *"
     },
     {
       "path": "/api/cron/orders",
-      "schedule": "*/30 0-5,19-23 * * *"
+      "schedule": "*/5 15-20 * * *"
+    },
+    {
+      "path": "/api/cron/orders",
+      "schedule": "*/30 0-5,21-23 * * *"
     }
   ]
 }

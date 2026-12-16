@@ -4,7 +4,7 @@ import { backfillOrders, backfillState } from "@/lib/orders";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// Розклад (vercel.json, UTC): удень (8–21 за Києвом) кожні 10 хв, уночі кожні 30 хв —
+// Розклад (vercel.json, UTC): 8–17 за Києвом кожні 10 хв, 17–23 — кожні 5 хв (вечірні замовлення й автосмс), уночі кожні 30 хв —
 // щоб база Neon могла «засинати» (безкоштовний ліміт 100 CU-год/міс).
 // Якщо йде фонове завантаження заявок — ще одна порція (8 сторінок по 100).
 export async function GET(req: Request) {
