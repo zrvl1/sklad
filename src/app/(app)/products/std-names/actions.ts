@@ -77,9 +77,19 @@ export async function applyStd(formData: FormData) {
       }
     }
   }
+  // на Хорошоп назву й опис — напряму через API (SalesDrive їх туди не оновлює)
+  let hs = "";
+  if (touched.length) {
+    const { pushTextsToHoroshop } = await import("@/lib/hsTexts");
+    const err = await pushTextsToHoroshop(
+      touched.map((t) => t.id),
+      { name: true, description: touched.some((t) => descIds.has(t.id)) }
+    );
+    hs = err ? ` Хорошоп: ${err}` : " На Хорошоп відправлено.";
+  }
   await logAction(user.id, "std-names", "product", null, { ids: touched.map((t) => t.id) });
   revalidatePath("/products/std-names");
-  const msg = `Оновлено товарів: ${touched.length}${skipped ? `, пропущено: ${skipped}` : ""}. Назви на Хорошопі оновіть файлом назв (Налаштування).`;
+  const msg = `Оновлено товарів: ${touched.length}${skipped ? `, пропущено: ${skipped}` : ""}.${hs}`;
   if (warn) go("warn", `${msg} ${warn}`);
   go("msg", msg);
 }
