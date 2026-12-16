@@ -50,7 +50,13 @@ export async function saveFit(formData: FormData) {
 
   // розміри → характеристики товару і всіх його карток
   const tpl = PART_TEMPLATES[type] ?? [];
-  const values = tpl.map((f, i) => ({ f, v: String(formData.get(`pp_${i}`) ?? "").trim() }));
+  // числа — без одиниць: «38мм», «38,5 mm» → «38» / «38.5» (щоб на сайті був один фільтр, а не «38» і «38мм»)
+  const clean = (kind: string, v: string) => {
+    if (kind !== "num") return v;
+    const m = /\d+(?:[.,]\d+)?/.exec(v);
+    return m ? m[0].replace(",", ".") : v;
+  };
+  const values = tpl.map((f, i) => ({ f, v: clean(f.kind, String(formData.get(`pp_${i}`) ?? "").trim()) }));
   const changedParams: number[] = [];
   for (const p of all) {
     const params = parseParams(p.params);

@@ -90,6 +90,7 @@ export default function FitPanel(props: {
           {fields.map((f, i) => (
             <label key={`${type}-${f.name}`} title={f.name}>
               {f.short}
+              {f.kind === "num" && <span className="muted">, мм</span>}
               <br />
               {f.kind === "select" ? (
                 <select name={`pp_${i}`} value={vals[f.name] ?? ""} onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })}>
