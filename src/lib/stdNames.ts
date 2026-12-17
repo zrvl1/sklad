@@ -118,8 +118,18 @@ export function buildStd(
   const suffix = chain ? (parsed?.suffix || (heavy ? "H" : "")) : "";
   const code = chain ? `${pitch}${suffix}-${count}L` : `${pitch}-${count}T`;
 
-  const tailUa = tailOf(type, ua0, brand);
-  const tailRu = tailOf(type, ru0, brand) || tailUa;
+  // з хвоста — повтори кроку/кількості («520 з сальниками 104»), «з сальниками», D.I.D, назва магазину
+  const clean = (t: string) =>
+    t
+      .replace(new RegExp(`(?<![\\p{L}\\d])(?:${pitch}|${count})(?![\\p{L}\\d])`, "gu"), " ")
+      .replace(/(?<![\p{L}\d])(?:з|с|со) сальник\p{L}*(?![\p{L}\d])/giu, " ")
+      .replace(/(?<![\p{L}\d])D\.I\.D\.?|Crane[\s-]?Moto/gi, " ")
+      .replace(/\s+,/g, ",")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^[\s,.\-–—:]+|[\s,.\-–—:]+$/g, "")
+      .trim();
+  const tailUa = clean(tailOf(type, ua0, brand));
+  const tailRu = clean(tailOf(type, ru0, brand)) || tailUa;
   const qUa = [gold && "GOLD", oring && "сальниковий", heavy && chain && "посилений", hard && !chain && "гартована"].filter(Boolean).join(" ");
   const qRu = [gold && "GOLD", oring && "сальниковая", heavy && chain && "усиленная", hard && !chain && "закалённая"].filter(Boolean).join(" ");
   const join = (...a: (string | null | false)[]) => a.filter(Boolean).join(" ").replace(/\s{2,}/g, " ").trim();
