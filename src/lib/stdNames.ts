@@ -123,8 +123,9 @@ export function buildStd(
   const qUa = [gold && "GOLD", oring && "сальниковий", heavy && chain && "посилений", hard && !chain && "гартована"].filter(Boolean).join(" ");
   const qRu = [gold && "GOLD", oring && "сальниковая", heavy && chain && "усиленная", hard && !chain && "закалённая"].filter(Boolean).join(" ");
   const join = (...a: (string | null | false)[]) => a.filter(Boolean).join(" ").replace(/\s{2,}/g, " ").trim();
-  const nameUa = join(type, code, brand, qUa, tailUa);
-  const nameRu = join(TYPE_RU[type], code, brand, qRu, tailRu);
+  // ланцюги: «Ланцюг привідний на мотоцикл 428H-132L SFR GOLD посилений …» — так шукають у Google/Prom
+  const nameUa = join(type, chain && "на мотоцикл", code, brand, qUa, tailUa);
+  const nameRu = join(TYPE_RU[type], chain && "на мотоцикл", code, brand, qRu, tailRu);
 
   // опис у форматі карток: вступ, характеристики, підходить до, як підібрати, порада
   const all = [...p.params, ...addParams];
