@@ -27,7 +27,7 @@ export default async function ValvesPage({ searchParams }: { searchParams: SP })
       include: { supplier: { select: { name: true } } },
       orderBy: [{ available: "desc" }, { name: "asc" }],
     })
-  ).filter((i) => !linked.has(i.code) && !(i.article && linked.has(i.article)) && /^клапан(и|а|ы)?(?![\p{L}])/iu.test(i.name) && !/мотоблок|трактор|генератор/i.test(scope === "moto" ? i.category ?? "" : ""));
+  ).filter((i) => !linked.has(i.code) && !(i.article && linked.has(i.article)) && /^клапан(и|а|ы)?(?![\p{L}])/iu.test(i.name) && !/пелюстк|пелюстков|мотопомп|помп|зворотн|перепускн|редукц|сапун|вакуум/i.test(i.name) && !/мотоблок|трактор|генератор/i.test(scope === "moto" ? i.category ?? "" : ""));
 
   const cats = await allCategories();
   const all = await db.product.findMany({
@@ -38,9 +38,11 @@ export default async function ValvesPage({ searchParams }: { searchParams: SP })
   const mine = all.filter((p) => productPartType(p) === VALVE_TYPE);
   // категорія за замовчуванням — та, де вже лежать клапани на мото
   const catCount = new Map<string, number>();
-  for (const p of mine) if (p.categoryName) catCount.set(p.categoryName, (catCount.get(p.categoryName) ?? 0) + 1);
-  const defCatName = [...catCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const defCat = cats.find((c) => c.name === defCatName)?.path ?? "";
+  for (const p of mine) {
+    const path = cats.find((c) => c.name === p.categoryName)?.path ?? "";
+    if (path && (scope === "all" || !/мотоблок|трактор|генератор/i.test(path))) catCount.set(path, (catCount.get(path) ?? 0) + 1);
+  }
+  const defCat = [...catCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
   const fits = await verifiedFits(mine);
 
   return (

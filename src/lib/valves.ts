@@ -53,9 +53,12 @@ export function parseValveName(name: string): ValveSizes {
     const g = (re: RegExp) => (re.exec(t)?.[1] ? num(re.exec(t)![1]) : "");
     const h = g(/h\s*-\s*(\d+(?:[.,]\d+)?)/i);
     const dd = g(/D\s*-\s*(\d+(?:[.,]\d+)?)/);
-    const st = g(/d\s*-\s*(\d+(?:[.,]\d+)?)/);
-    if (k === "in") Object.assign(r, { inL: h || r.inL, inD: dd || r.inD, inS: st || r.inS });
-    else Object.assign(r, { exL: h || r.exL, exD: dd || r.exD, exS: st || r.exS });
+    let st = g(/d\s*-\s*(\d+(?:[.,]\d+)?)/);
+    let dd2 = dd;
+    // «(h-89; d-27)» — один діаметр: це тарілка (стрижень так не пишуть)
+    if (!dd2 && st && Number(st) > 12) [dd2, st] = [st, ""];
+    if (k === "in") Object.assign(r, { inL: h || r.inL, inD: dd2 || r.inD, inS: st || r.inS });
+    else Object.assign(r, { exL: h || r.exL, exD: dd2 || r.exD, exS: st || r.exS });
   }
   const q = /к-?т:?\s*(\d)\s*шт|к-?т на (\d) клапан/i.exec(s);
   r.qty = q ? q[1] || q[2] : "";
