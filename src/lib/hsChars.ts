@@ -57,6 +57,9 @@ export async function charsFor(ids: number[]) {
       c.brendTexnki = [...(brandsBy.get(p.baseProductId ?? p.id) ?? [])].sort().join(MULTI);
       c.dvigun = f.engines.join(MULTI);
     }
+    // код двигуна з характеристики «Двигун» (клапани тощо: «165FMJ/172FMM») — у фільтр «Двигун», якщо з бази двигунів немає
+    const eng = paramValue(params, "Двигун");
+    if (eng && !c.dvigun) c.dvigun = eng.split(/\s*[\/,;]\s*/).filter(Boolean).join(MULTI);
     return { id: p.id, article: String(p.sdId), characteristics: c };
   });
 }

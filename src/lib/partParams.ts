@@ -11,7 +11,7 @@ export type ParamField = {
   name: string;
   /** коротка назва для форми і таблиць */
   short: string;
-  kind: "num" | "select";
+  kind: "num" | "select" | "text";
   options?: string[];
   /** допуск при пошуку за числом, ± (мм тощо) */
   tol?: number;
@@ -100,6 +100,19 @@ PART_TEMPLATES["Фільтр масляний"] = [
   { name: "Діаметр, мм", short: "Діаметр", kind: "num", tol: 1, key: true },
   { name: "Діаметр отвору, мм", short: "Діаметр отвору", kind: "num", tol: 1, key: true },
   { name: "Різьблення", short: "Різьба", kind: "select", options: ["M20×1.5", "3/4-16 UNF", "M16×1.5", "інше"] },
+];
+
+// клапани: кожен розмір окремо для впускного й випускного (так шукають і так фільтрують на сайті)
+const VALVE = (side: "впускного" | "випускного", s: string): ParamField[] => [
+  { name: `Довжина ${side} клапана, мм`, short: `L ${s}`, kind: "num", tol: 0.5, key: true },
+  { name: `Діаметр тарілки ${side} клапана, мм`, short: `Ø тарілки ${s}`, kind: "num", tol: 0.3, key: true },
+  { name: `Діаметр стрижня ${side} клапана, мм`, short: `Ø стрижня ${s}`, kind: "num", tol: 0.1, key: true },
+];
+PART_TEMPLATES["Клапани"] = [
+  { name: "Двигун", short: "Двигун", kind: "text" },
+  ...VALVE("впускного", "впуск"),
+  ...VALVE("випускного", "випуск"),
+  { name: "Кількість у комплекті, шт", short: "У к-ті, шт", kind: "select", options: ["1", "2", "4"] },
 ];
 
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);

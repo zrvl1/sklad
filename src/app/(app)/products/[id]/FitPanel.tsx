@@ -104,8 +104,8 @@ export default function FitPanel(props: {
               ) : (
                 <input
                   name={`pp_${i}`}
-                  inputMode="decimal"
-                  style={{ width: 90 }}
+                  inputMode={f.kind === "num" ? "decimal" : undefined}
+                  style={{ width: f.kind === "num" ? 90 : 130 }}
                   value={vals[f.name] ?? ""}
                   onChange={(e) => setVals({ ...vals, [f.name]: e.target.value })}
                 />
