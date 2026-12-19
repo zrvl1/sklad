@@ -152,3 +152,38 @@ export async function hsSetCharacteristics(items: { article: string; characteris
   }
   return { ok, errors, log: all };
 }
+
+/** Товари з заповненим GTIN (артикул → GTIN) — сторінками по 500 */
+export async function hsAllGtins(): Promise<{ article: string; gtin: string }[]> {
+  const out: { article: string; gtin: string }[] = [];
+  for (let offset = 0; offset < 20000; offset += 500) {
+    const res = await call("catalog/export", { token: await token(), limit: 500, offset });
+    const list = (res.products ?? []) as Record<string, unknown>[];
+    for (const p of list) {
+      const g = String(p.gtin ?? "").trim();
+      if (g) out.push({ article: String(p.article ?? "").trim(), gtin: g });
+    }
+    if (list.length < 500) break;
+  }
+  return out;
+}
+
+/** Очистити поле GTIN (внутрішні штрихкоди Google не приймає як глобальний номер товару) */
+export async function hsClearGtin(articles: string[]): Promise<{ ok: number; errors: string[]; log: unknown[] }> {
+  const errors: string[] = [];
+  const all: unknown[] = [];
+  let ok = 0;
+  for (let i = 0; i < articles.length; i += 50) {
+    const chunk = articles.slice(i, i + 50).map((article) => ({ article, gtin: "" }));
+    const res = await call("catalog/import", { token: await token(), products: chunk });
+    const log = (res.log ?? []) as { article?: string; status?: string; message?: string; info?: { code?: number; message?: string }[] }[];
+    all.push(...log);
+    for (const l of log) {
+      const info = l.info ?? [];
+      if (info.some((x) => x.code === 0) || (!info.length && /ok|warning/i.test(String(l.status ?? "ok")))) ok++;
+      else errors.push(`${l.article}: ${info.map((x) => x.message).join("; ") || l.message || l.status}`);
+    }
+    if (!log.length) ok += chunk.length;
+  }
+  return { ok, errors, log: all };
+}
