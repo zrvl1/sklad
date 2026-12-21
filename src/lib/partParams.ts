@@ -230,7 +230,7 @@ PART_TEMPLATES["Фільтр паливний"] = [{ name: "Діаметр шт�
 
 PART_TEMPLATES["Блоки керування"] = [
   { name: "Комплектація блоків", short: "К-т", kind: "select", options: ["лівий + правий", "лівий", "правий"], key: true },
-  { name: "Важіль підсосу", short: "Підсос", kind: "select", options: ["немає", "є (трос до карбюратора)"], key: true },
+  { name: "Важіль підсосу", short: "Підсос", kind: "select", options: ["немає", "є (важіль на лівому пульті)"], key: true },
   { name: "Діаметр керма, мм", short: "Кермо", kind: "select", options: ["22", "25.4"], key: true },
 ];
 
