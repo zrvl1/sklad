@@ -34,6 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {can(user, "products.edit") && <Link href="/products/cards">Генератор карток (назви й описи)</Link>}
         {can(user, "products.edit") && <Link href="/products/std-names">Стандарт назв: зірки й ланцюги</Link>}
         {can(user, "products.edit") && <Link href="/products/valves">Клапани: розміри й назви</Link>}
+        {can(user, "products.edit") && <Link href="/products/quality">Якість карток</Link>}
         {can(user, "products.edit") && can(user, "costs") && <Link href="/products/repricing">Переоцінка</Link>}
         {can(user, "products.edit") && <Link href="/products/reorder">Що дозамовити</Link>}
         {can(user, "receipts") && <Link href="/receipts">Прихід товару</Link>}
