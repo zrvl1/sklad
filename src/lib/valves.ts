@@ -112,6 +112,8 @@ export type ValveText = { ok: boolean; why?: string; nameUa: string; nameRu: str
 
 /** Назви, опис і ключові запити для комплекту клапанів */
 export function buildValve(z: ValveSizes, fits?: Fits | null): ValveText {
+  // двигуна в параметрах немає, але є моделі з ✓ — беремо їх для назви
+  if (!z.engine && !z.models && fits?.models.length) z = { ...z, models: fits.models.join(", ") };
   const empty = { nameUa: "", nameRu: "", descUa: "", descRu: "", kwUa: "", kwRu: "" };
   if (!z.engine && !z.models) return { ok: false, why: "вкажіть двигун або модель", ...empty };
   if (!z.inD || !z.exD) return { ok: false, why: "потрібні діаметри тарілок впускного й випускного", ...empty };
