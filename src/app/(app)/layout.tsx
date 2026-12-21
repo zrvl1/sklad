@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { after } from "next/server";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { ROLE_LABELS, can, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { maybeAutoSync } from "@/lib/autosync";
@@ -7,6 +9,11 @@ import { logout } from "../login/actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // механіку — лише підбір і свій профіль
+  if (user.role === "mechanic") {
+    const path = (await headers()).get("x-path") ?? "";
+    if (!/^\/(find|settings)(\/|$)/.test(path)) redirect("/find");
+  }
   // Постійний обмін із SalesDrive: після відповіді сторінки перевіряємо, чи не час оновити дані
   after(() => maybeAutoSync());
   const pendingSites = await db.deletedProductSite.count({ where: { status: "todo" } });
@@ -16,6 +23,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell">
       <nav className="side no-print">
         <div className="brand">📦 Склад</div>
+        {can(user, "fitment.view") && (
+          <Link href="/find" style={{ fontWeight: 600 }}>
+            🔎 Підбір запчастини
+          </Link>
+        )}
+        {user.role === "mechanic" ? null : <>
         <Link href="/">Сьогодні</Link>
         {can(user, "reports") && <Link href="/insights">Поради</Link>}
         <Link href="/warehouse">Склад і комірки</Link>
@@ -64,6 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {can(user, "reports") && can(user, "costs") && <Link href="/reports/import">Кандидати на імпорт</Link>}
         {can(user, "reports") && <Link href="/reports/site">Сайт і реклама (Google)</Link>}
         {can(user, "reports") && <Link href="/reports/site-diff">Звірка зі сайтом</Link>}
+        </>}
         <Link href="/settings">{can(user, "settings") ? "Налаштування" : "Мій профіль"}</Link>
         <div className="bottom">
           <div>{user.name}</div>

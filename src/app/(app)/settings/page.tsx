@@ -464,6 +464,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <select name="role" defaultValue="manager">
               <option value="manager">менеджер (заявки й пакування)</option>
               <option value="storekeeper">комірник (склад)</option>
+              <option value="mechanic">механік (тільки підбір запчастин)</option>
               <option value="admin">адміністратор (усе)</option>
             </select>
             <button className="btn sm">Додати</button>

@@ -132,12 +132,15 @@ const ROLE_PERMS: Record<string, Perm[]> = {
   admin: ["products.edit", "costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "reports", "sync", "settings", "products.draft", "fitment.view"],
   storekeeper: ["costs", "receipts", "inventory", "writeoffs", "cells.edit", "labels", "picking", "packing", "sync", "products.draft", "fitment.view"],
   manager: ["labels", "picking", "packing", "receipts", "cells.edit", "products.draft", "fitment.view"],
+  // механік / консультант: лише підбір запчастин (фото, розміри, наявність, ціна), без складу, закупівель і налаштувань
+  mechanic: ["fitment.view"],
 };
 
 export const ROLE_LABELS: Record<string, string> = {
   admin: "адміністратор",
   storekeeper: "комірник (склад)",
   manager: "менеджер (заявки, пакування, прихід)",
+  mechanic: "механік (тільки підбір запчастин)",
 };
 
 export function can(user: { role: string } | null | undefined, perm: Perm) {

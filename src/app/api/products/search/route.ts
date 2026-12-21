@@ -9,6 +9,7 @@ import { promCommissions } from "@/lib/commission";
 // Пошук товару для сканера: штрихкод, артикул, артикул постачальника, ID, або частина назви.
 // ?wh=ID — додати залишок товару на цьому складі (для інвентаризації).
 export async function GET(req: Request) {
+  if ((await getUser())?.role === "mechanic") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!(await getUser())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const params = new URL(req.url).searchParams;
   const q = (params.get("q") ?? "").trim().slice(0, 100);

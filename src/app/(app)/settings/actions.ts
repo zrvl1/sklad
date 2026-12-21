@@ -103,7 +103,7 @@ export async function addUser(formData: FormData) {
     data: {
       login,
       name,
-      role: ["admin", "storekeeper", "manager"].includes(String(formData.get("role"))) ? String(formData.get("role")) : "manager",
+      role: ["admin", "storekeeper", "manager", "mechanic"].includes(String(formData.get("role"))) ? String(formData.get("role")) : "manager",
       passwordHash: hashPassword(password),
     },
   });

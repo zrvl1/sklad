@@ -6,6 +6,7 @@ import { getSetting } from "@/lib/util";
 
 /** Пошук товару у фіді постачальника за кодом або артикулом (для приходу: невідомий код → створити з XML) */
 export async function GET(req: Request) {
+  if ((await getUser())?.role === "mechanic") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!(await getUser())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const sp = new URL(req.url).searchParams;
   const code = (sp.get("code") ?? "").trim().slice(0, 100);

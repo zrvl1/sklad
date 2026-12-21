@@ -5,6 +5,7 @@ import { barcodeProblem, skuProblem } from "@/lib/validate";
 
 // Жива перевірка коду у формі: чи не зайнятий він іншим товаром і чи правильний формат
 export async function GET(req: Request) {
+  if ((await getUser())?.role === "mechanic") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   if (!(await getUser())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const sp = new URL(req.url).searchParams;
   const code = (sp.get("code") ?? "").slice(0, 100);
