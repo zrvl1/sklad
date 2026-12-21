@@ -228,6 +228,12 @@ PART_TEMPLATES["Глушник"] = [{ name: "Діаметр вхідної тр�
 PART_TEMPLATES["Прокладки двигуна"] = [ENGINE, { name: "Склад набору", short: "Набір", kind: "text" }];
 PART_TEMPLATES["Фільтр паливний"] = [{ name: "Діаметр штуцера, мм", short: "Штуцер", kind: "num", tol: 0.5, key: true }];
 
+PART_TEMPLATES["Блоки керування"] = [
+  { name: "Комплектація блоків", short: "К-т", kind: "select", options: ["лівий + правий", "лівий", "правий"], key: true },
+  { name: "Важіль підсосу", short: "Підсос", kind: "select", options: ["немає", "є (трос до карбюратора)"], key: true },
+  { name: "Діаметр керма, мм", short: "Кермо", kind: "select", options: ["22", "25.4"], key: true },
+];
+
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);
 
 /** Тип запчастини товару: заданий вручну або з назви */
