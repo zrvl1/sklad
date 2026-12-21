@@ -120,7 +120,7 @@ export default async function FindProductPage({ params }: { params: Promise<{ id
               {f.vehicle.engine ? ` · ${f.vehicle.engine}` : ""}
             </Link>
           ))}
-          {!fits.length && <span className="muted small">У базі сумісності ще не прив'язано.</span>}
+          {!fits.length && <span className="muted small">У базі сумісності ще не прив’язано.</span>}
         </div>
         <div className="small muted">✓ — перевірено, ? — імовірно (з назви чи за розмірами), звір перед продажем.</div>
       </div>

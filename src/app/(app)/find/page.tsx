@@ -273,7 +273,7 @@ export default async function FindPage({ searchParams }: { searchParams: SP }) {
 
       {searched && !groups.length && (
         <>
-          {fallback && <div className="panel small">Серед деталей цієї моделі такого немає. Нижче — те, що підходить за назвою й розмірами без прив'язки до моделі: звір фото й розміри.</div>}
+          {fallback && <div className="panel small">Серед деталей цієї моделі такого немає. Нижче — те, що підходить за назвою й розмірами без прив’язки до моделі: звір фото й розміри.</div>}
           {exactShown.length > 0 && (
             <>
               <h2 className="fsys">
