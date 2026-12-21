@@ -98,14 +98,28 @@ export async function saveFit(formData: FormData) {
     added++;
   }
 
-  let warn = await pushParams(changedParams);
+  // опис («Підходить до») і ключові слова — з моделей ✓, для основного товару й карток
+  let fitText = { changed: [] as number[], warn: "" };
+  try {
+    const { refreshFitTexts } = await import("@/lib/fitsBlock");
+    fitText = await refreshFitTexts(baseId);
+  } catch (e) {
+    fitText.warn = `опис не оновлено: ${e instanceof Error ? e.message : String(e)}`;
+  }
+  let warn = await pushParams([...new Set([...changedParams, ...fitText.changed])]);
+  if (fitText.changed.length) {
+    const { pushTextsToHoroshop } = await import("@/lib/hsTexts");
+    const e = await pushTextsToHoroshop(fitText.changed, { name: false, description: true });
+    if (e) warn = `${warn ? `${warn} ` : ""}Хорошоп (опис): ${e}`;
+  }
+  if (fitText.warn) warn = `${warn ? `${warn} ` : ""}${fitText.warn}`;
   // моделі ✓, марки, двигуни й розміри — у характеристики Хорошопу (фільтри на сайті), для основного товару й усіх карток
   const { pushCharsToHoroshop } = await import("@/lib/hsChars");
   const hsErr = await pushCharsToHoroshop(all.map((p) => p.id));
   if (hsErr) warn = `${warn ? `${warn} ` : ""}Хорошоп: ${hsErr}`;
   await logAction(user.id, "fit-save", "product", baseId, { type, params: changedParams.length, added, removed });
   revalidatePath(`/products/${id}`);
-  const msg = `Збережено: ${type}${changedParams.length ? " · розміри відправлено в SalesDrive" : ""}${added ? ` · додано моделей: ${added}` : ""}${removed ? ` · прибрано: ${removed}` : ""}`;
+  const msg = `Збережено: ${type}${changedParams.length ? " · розміри відправлено в SalesDrive" : ""}${fitText.changed.length ? ` · опис і ключові слова оновлено: ${fitText.changed.length}` : ""}${added ? ` · додано моделей: ${added}` : ""}${removed ? ` · прибрано: ${removed}` : ""}`;
   if (warn) go(id, "warn", `${msg}. ${warn}`);
   go(id, "msg", msg);
 }
