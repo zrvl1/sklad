@@ -115,6 +115,119 @@ PART_TEMPLATES["Клапани"] = [
   { name: "Кількість у комплекті, шт", short: "У к-ті, шт", kind: "select", options: ["1", "2", "4"] },
 ];
 
+// ── решта типів деталей: поля, за якими деталь підбирають і порівнюють аналоги ──
+const ENGINE: ParamField = { name: "Двигун", short: "Двигун", kind: "text" };
+const SIDE: ParamField = { name: "Сторона", short: "Сторона", kind: "select", options: ["ліва", "права", "універсальна"], key: true };
+const REPAIR: ParamField = { name: "Ремонтний розмір", short: "Ремонт", kind: "select", options: ["STD", "0.25", "0.50", "0.75", "1.00"], key: true };
+const PADS: ParamField[] = [
+  { name: "Тип гальма", short: "Тип", kind: "select", options: ["дискове", "барабанне"], key: true },
+  { name: "Довжина колодки, мм", short: "Довж.", kind: "num", tol: 1, key: true },
+  { name: "Висота колодки, мм", short: "Висота", kind: "num", tol: 1, key: true },
+  { name: "Товщина колодки, мм", short: "Товщ.", kind: "num", tol: 0.5 },
+  { name: "Діаметр барабана, мм", short: "Барабан", kind: "num", tol: 1, key: true },
+  { name: "Ширина колодки, мм", short: "Ширина", kind: "num", tol: 1 },
+];
+PART_TEMPLATES["Колодки передні"] = PADS;
+PART_TEMPLATES["Колодки задні"] = PADS;
+PART_TEMPLATES["Диски зчеплення"] = [
+  ENGINE,
+  { name: "Кількість фрикційних дисків, шт", short: "Дисків", kind: "num", key: true },
+  { name: "Зовнішній діаметр, мм", short: "Зовн. діам.", kind: "num", tol: 0.5, key: true },
+  { name: "Внутрішній діаметр, мм", short: "Внутр. діам.", kind: "num", tol: 0.5 },
+  { name: "Кількість виступів, шт", short: "Виступів", kind: "num", key: true },
+  { name: "Товщина диска, мм", short: "Товщ.", kind: "num", tol: 0.1 },
+];
+PART_TEMPLATES["Кільця поршневі"] = [
+  ENGINE,
+  { name: "Діаметр, мм", short: "Діаметр", kind: "num", tol: 0.05, key: true },
+  REPAIR,
+  { name: "Товщина кільця, мм", short: "Товщ.", kind: "num", tol: 0.05 },
+];
+PART_TEMPLATES["Поршнева група"] = [
+  ENGINE,
+  { name: "Діаметр поршня, мм", short: "Поршень", kind: "num", tol: 0.05, key: true },
+  { name: "Діаметр пальця, мм", short: "Палець", kind: "num", tol: 0.05, key: true },
+  REPAIR,
+];
+PART_TEMPLATES["Свічка запалювання"] = [
+  { name: "Маркування свічки", short: "Маркування", kind: "text", key: true },
+  { name: "Різьба свічки", short: "Різьба", kind: "select", options: ["M10", "M12", "M14", "M18"], key: true },
+  { name: "Довжина різьби, мм", short: "Довж. різьби", kind: "num", tol: 0.5, key: true },
+  { name: "Розмір ключа, мм", short: "Ключ", kind: "num" },
+];
+PART_TEMPLATES["Привід спідометра"] = [
+  { name: "Діаметр отвору під вісь, мм", short: "Під вісь", kind: "num", tol: 0.3, key: true },
+  { name: "Ширина, мм", short: "Ширина", kind: "num", tol: 0.5, key: true },
+  { name: "Кількість виступів приводу, шт", short: "Виступів", kind: "num", key: true },
+];
+PART_TEMPLATES["Карбюратор"] = [
+  ENGINE,
+  { name: "Модель карбюратора", short: "Модель", kind: "text", key: true },
+  { name: "Діаметр дифузора, мм", short: "Дифузор", kind: "num", tol: 0.5, key: true },
+  { name: "Міжцентрова відстань кріплення, мм", short: "Кріплення", kind: "num", tol: 1, key: true },
+  { name: "Підсос", short: "Підсос", kind: "select", options: ["ручний важіль", "тросовий", "електричний"] },
+];
+PART_TEMPLATES["Важіль зчеплення"] = [SIDE, { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 2, key: true }];
+PART_TEMPLATES["Важіль гальма"] = [
+  SIDE,
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 2, key: true },
+  { name: "Привід гальма", short: "Привід", kind: "select", options: ["гідравлічний", "тросовий"], key: true },
+];
+PART_TEMPLATES["Дзеркала"] = [
+  { name: "Різьба кріплення", short: "Різьба", kind: "select", options: ["M8", "M10"], key: true },
+  { name: "Напрям різьби", short: "Напрям", kind: "select", options: ["права на обох", "ліва + права"], key: true },
+  { name: "Кількість у комплекті, шт", short: "У к-ті", kind: "select", options: ["1", "2"] },
+];
+PART_TEMPLATES["Демпферні гумки"] = [
+  { name: "Кількість у комплекті, шт", short: "У к-ті", kind: "num", key: true },
+  { name: "Висота, мм", short: "Висота", kind: "num", tol: 1, key: true },
+  { name: "Ширина, мм", short: "Ширина", kind: "num", tol: 1, key: true },
+];
+PART_TEMPLATES["Лапка КПП"] = [
+  { name: "Кількість шліців", short: "Шліців", kind: "num", key: true },
+  { name: "Діаметр посадковий, мм", short: "Посадка", kind: "num", tol: 0.5, key: true },
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 2 },
+];
+PART_TEMPLATES["Натягувач ланцюга"] = [
+  { name: "Діаметр ролика, мм", short: "Ролик", kind: "num", tol: 0.5, key: true },
+  { name: "Ширина ролика, мм", short: "Ширина", kind: "num", tol: 0.5, key: true },
+  { name: "Діаметр осі, мм", short: "Вісь", kind: "num", tol: 0.3, key: true },
+];
+PART_TEMPLATES["Слайдер ланцюга"] = [
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 2, key: true },
+  { name: "Міжцентрова відстань кріплення, мм", short: "Кріплення", kind: "num", tol: 1, key: true },
+];
+PART_TEMPLATES["Сальник амортизатора"] = [
+  { name: "Внутрішній діаметр, мм", short: "Внутр.", kind: "num", tol: 0.3, key: true },
+  { name: "Зовнішній діаметр, мм", short: "Зовн.", kind: "num", tol: 0.3, key: true },
+  { name: "Висота, мм", short: "Висота", kind: "num", tol: 0.3, key: true },
+  { name: "Комплектація", short: "К-т", kind: "select", options: ["сальник", "пильник", "сальник + пильник"] },
+];
+PART_TEMPLATES["Замок запалювання"] = [
+  { name: "Кількість проводів", short: "Проводів", kind: "num", key: true },
+  { name: "Комплектація", short: "К-т", kind: "select", options: ["лише замок", "замок + кришка бака", "повний комплект замків"] },
+];
+PART_TEMPLATES["Кран паливний"] = [
+  { name: "Тип крана", short: "Тип", kind: "select", options: ["механічний", "вакуумний"], key: true },
+  { name: "Кріплення до бака", short: "Кріплення", kind: "select", options: ["різьба", "на 2 болти", "інше"], key: true },
+  { name: "Діаметр штуцера, мм", short: "Штуцер", kind: "num", tol: 0.5, key: true },
+];
+PART_TEMPLATES["Ручки керма"] = [
+  { name: "Діаметр керма, мм", short: "Кермо", kind: "select", options: ["22", "25.4"], key: true },
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 3 },
+];
+PART_TEMPLATES["Акумулятор"] = [
+  { name: "Напруга, В", short: "В", kind: "select", options: ["6", "12"], key: true },
+  { name: "Ємність, А·год", short: "А·год", kind: "num", key: true },
+  { name: "Довжина, мм", short: "Довж.", kind: "num", tol: 2, key: true },
+  { name: "Ширина, мм", short: "Шир.", kind: "num", tol: 2, key: true },
+  { name: "Висота, мм", short: "Висота", kind: "num", tol: 2, key: true },
+  { name: "Полярність", short: "Полярність", kind: "select", options: ["+ ліворуч", "+ праворуч"], key: true },
+];
+PART_TEMPLATES["Глушник"] = [{ name: "Діаметр вхідної труби, мм", short: "Вхід", kind: "num", tol: 1, key: true }];
+PART_TEMPLATES["Прокладки двигуна"] = [ENGINE, { name: "Склад набору", short: "Набір", kind: "text" }];
+PART_TEMPLATES["Фільтр паливний"] = [{ name: "Діаметр штуцера, мм", short: "Штуцер", kind: "num", tol: 0.5, key: true }];
+
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);
 
 /** Тип запчастини товару: заданий вручну або з назви */
