@@ -308,7 +308,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
           <input value={header.invoiceNo} onChange={(e) => (setHeader({ ...header, invoiceNo: e.target.value }), touch())} />
         </label>
         {canCost && (
-        <label title="Скільки заплатили перевізнику за доставку цього товару від постачальника. Розкладеться в собівартість товарів пропорційно їхній сумі">
+        <label title="Скільки заплатили перевізнику за доставку цього товару від постачальника. При проведенні запишеться окремою витратою в «Гроші за місяць» (у собівартість товарів не йде)">
           Доставка від постачальника, грн
           <input
             value={header.deliveryCost}
@@ -533,7 +533,7 @@ export default function ReceiptEditor({ receiptId, initial, warehouses, supplier
           )}
           {canCost && cur !== "UAH" && rate > 0 && <span className="muted"> ≈ {fmt(total * rate)} грн</span>}
           {canCost && Number(String(header.deliveryCost).replace(",", ".")) > 0 && (
-            <span className="muted"> + доставка {fmt(Number(String(header.deliveryCost).replace(",", ".")))} грн (у собівартість)</span>
+            <span className="muted"> + доставка {fmt(Number(String(header.deliveryCost).replace(",", ".")))} грн (окрема витрата, не в собівартість)</span>
           )}
         </span>
         <span className="spacer" />

@@ -1,5 +1,7 @@
 "use server";
 
+const DELIVERY_CATEGORY = "Доставка товару від постачальника";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
@@ -171,9 +173,10 @@ export async function postReceipt(id: number) {
   // Метод собівартості: avg — середньозважена (старий залишок за старою ціною + новий за новою), last — ціна останньої закупівлі
   const costMethod = ((await db.setting.findUnique({ where: { key: "costMethod" } }))?.value ?? "avg") as "avg" | "last";
 
-  // доставка від постачальника (грн) — у собівартість, пропорційно вартості рядків
+  // доставка від постачальника (грн): за замовчуванням — окрема витрата бізнесу (налаштування deliveryMode = "cost" — у собівартість)
+  const deliveryToCost = (await db.setting.findUnique({ where: { key: "deliveryMode" } }))?.value === "cost";
   const goodsUah = [...agg.values()].reduce((s, a) => s + a.qty * a.cost * rate, 0);
-  const deliveryPerUah = r.deliveryCost > 0 && goodsUah > 0 ? r.deliveryCost / goodsUah : 0;
+  const deliveryPerUah = deliveryToCost && r.deliveryCost > 0 && goodsUah > 0 ? r.deliveryCost / goodsUah : 0;
 
   const plan = products.map((p) => {
     const a = agg.get(p.id)!;
@@ -262,6 +265,21 @@ export async function postReceipt(id: number) {
   }, { timeout: 60_000, maxWait: 20_000 });
   } catch (e) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
+  }
+
+  // доставка — окремою витратою в «Гроші за місяць» (не в собівартість)
+  if (!deliveryToCost && r.deliveryCost > 0) {
+    await db.expense.create({
+      data: {
+        date: r.date,
+        kind: "expense",
+        category: DELIVERY_CATEGORY,
+        amount: r.deliveryCost,
+        warehouseId: r.warehouseId,
+        note: `Прихід ${r.number}${r.invoiceNo ? `, накладна ${r.invoiceNo}` : ""} (#${id})`,
+        createdById: user.id,
+      },
+    });
   }
 
   // нова ціна основного товару — на всі його картки-комплекти

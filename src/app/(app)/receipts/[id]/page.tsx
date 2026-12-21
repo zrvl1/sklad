@@ -143,7 +143,7 @@ export default async function ReceiptPage({ params, searchParams }: Props) {
         <div>
           Провів: {r.postedBy?.name ?? "—"}, {dateTimeUa(r.postedAt)}
         </div>
-        {canCost && r.deliveryCost > 0 && <div>Доставка від постачальника: {r.deliveryCost} грн (у собівартості товарів)</div>}
+        {canCost && r.deliveryCost > 0 && <div>Доставка від постачальника: {r.deliveryCost} грн</div>}
         {canCost && (
         <form action={togglePaidEarlier}>
           <input type="hidden" name="id" value={r.id} />
