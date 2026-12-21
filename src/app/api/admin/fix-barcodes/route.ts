@@ -29,6 +29,8 @@ export async function GET(req: Request) {
   }
   const now = new Date();
   await db.$transaction(plan.map((p) => db.product.update({ where: { id: p.id }, data: { barcode: p.barcode, ...(isSalesDriveConfigured() ? { syncedAt: now } : {}) } })));
+  // старий код лишається додатковим — якщо десь уже наклеєна етикетка, сканер і далі знайде товар
+  await db.productCode.createMany({ data: bad.filter((b) => plan.some((p) => p.id === b.id)).map((b) => ({ productId: b.id, code: b.barcode!, type: "barcode" })), skipDuplicates: true });
   await logAction(u.id, "fix-barcodes", "products", null, { count: plan.length });
   return Response.json({ ok: true, fixed: plan.length, sample });
 }
