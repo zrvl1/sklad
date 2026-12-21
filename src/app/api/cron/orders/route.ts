@@ -34,7 +34,17 @@ export async function GET(req: Request) {
   } catch (e) {
     messages = { error: e instanceof Error ? e.message : String(e) };
   }
-  if (!(await backfillState())) return Response.json({ ok: true, idle: true, afterHours, messages });
+  // Характеристики новим товарам, яких ще не було на Хорошопі, — раз на годину вдень
+  let hsChars: unknown = null;
+  try {
+    if (kyiv.getHours() >= 8 && kyiv.getHours() < 21 && minute < 10) {
+      const { retryPendingHsChars } = await import("@/lib/hsChars");
+      hsChars = await retryPendingHsChars();
+    }
+  } catch (e) {
+    hsChars = { error: e instanceof Error ? e.message : String(e) };
+  }
+  if (!(await backfillState())) return Response.json({ ok: true, idle: true, afterHours, messages, hsChars });
   // Велике фонове завантаження заявок — лише вночі (22:00–07:00 за Києвом): вдень ліміт SalesDrive (10 запитів/хв)
   // потрібен для роботи — «Повідомлення клієнту», збирання, синхронізація.
   const h = Number(new Date().toLocaleString("en-US", { timeZone: "Europe/Kyiv", hour: "numeric", hour12: false }));

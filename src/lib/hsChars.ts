@@ -64,6 +64,20 @@ export async function charsFor(ids: number[]) {
   });
 }
 
+const PENDING_KEY = "hsCharsPending";
+const PENDING_DAYS = 7;
+// Хорошоп так відповідає, коли товару з цим артикулом ще немає: SalesDrive передає нові товари на сайт із затримкою
+const NOT_YET = /категор/i;
+
+async function readPending(): Promise<Record<string, number>> {
+  const { getSetting } = await import("./util");
+  try {
+    return JSON.parse((await getSetting(PENDING_KEY)) || "{}");
+  } catch {
+    return {};
+  }
+}
+
 /** Відправити характеристики на Хорошоп. Повертає текст помилки або "" */
 export async function pushCharsToHoroshop(ids: number[]): Promise<string> {
   try {
@@ -72,8 +86,39 @@ export async function pushCharsToHoroshop(ids: number[]): Promise<string> {
     const items = (await charsFor(ids)).filter((x) => Object.keys(x.characteristics).length);
     if (!items.length) return "";
     const r = await hsSetCharacteristics(items.map(({ article, characteristics }) => ({ article, characteristics })));
-    return r.errors.slice(0, 3).join("; ");
+    const idBy = new Map(items.map((x) => [x.article, x.id]));
+    const missing: number[] = [];
+    const other: string[] = [];
+    for (const e of r.errors) {
+      const id = idBy.get(e.split(":")[0].trim());
+      if (id && NOT_YET.test(e)) missing.push(id);
+      else other.push(e);
+    }
+    // черга повторів: товари, яких ще немає на сайті, — додаємо; решту відправлених — прибираємо
+    const pending = await readPending();
+    const before = JSON.stringify(pending);
+    const now = Date.now();
+    for (const x of items) if (!missing.includes(x.id)) delete pending[x.id];
+    for (const id of missing) pending[id] ??= now;
+    for (const [id, t] of Object.entries(pending)) if (now - t > PENDING_DAYS * 864e5) delete pending[id];
+    if (JSON.stringify(pending) !== before) {
+      const { setSetting } = await import("./util");
+      await setSetting(PENDING_KEY, JSON.stringify(pending));
+    }
+    const msgs = other.slice(0, 3);
+    if (missing.length)
+      msgs.push(`товару ще немає на сайті — характеристики відправляться автоматично, щойно SalesDrive передасть його на Хорошоп`);
+    return msgs.join("; ");
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
+}
+
+/** Повторна відправка характеристик товарам, яких ще не було на Хорошопі (крон) */
+export async function retryPendingHsChars() {
+  const ids = Object.keys(await readPending()).map(Number).filter(Boolean);
+  if (!ids.length) return { pending: 0 };
+  const err = await pushCharsToHoroshop(ids);
+  const left = Object.keys(await readPending()).length;
+  return { pending: ids.length, left, err: err || undefined };
 }
