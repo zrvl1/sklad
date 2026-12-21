@@ -41,8 +41,8 @@ function Margins({ price, cost, promPct }: { price: number; cost: number; promPc
   );
 }
 
-export default function RepricingTable({ rows, showSuggest = false }: { rows: Row[]; showSuggest?: boolean }) {
-  const [prices, setPrices] = useState<Record<number, string>>({});
+export default function RepricingTable({ rows, showSuggest = false, initial }: { rows: Row[]; showSuggest?: boolean; initial?: Record<number, string> }) {
+  const [prices, setPrices] = useState<Record<number, string>>(initial ?? {});
   const [target, setTarget] = useState("30");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();

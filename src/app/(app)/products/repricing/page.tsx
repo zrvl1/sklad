@@ -10,7 +10,7 @@ import { raiseSuggestion } from "@/lib/repricing";
 
 const PAGE = 100;
 
-type SP = Promise<{ q?: string; cat?: string; low?: string; prom?: string; page?: string; up?: string }>;
+type SP = Promise<{ q?: string; cat?: string; low?: string; prom?: string; page?: string; up?: string; pre?: string }>;
 
 export default async function RepricingPage({ searchParams }: { searchParams: SP }) {
   await requirePerm("costs");
@@ -19,10 +19,26 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
   const q = sp.q?.trim() ?? "";
   const low = Number(sp.low) || 0; // показати лише з маржею нижче X%
   const up = !!sp.up;
+  // ?pre=CM0104:340,CM0045:350 — запропоновані ціни: показати лише ці товари й підставити ціни (зберігає людина)
+  const preList = (sp.pre ?? "")
+    .split(",")
+    .map((x) => x.trim().split(":"))
+    .filter((x) => x.length === 2 && x[0] && Number(x[1]) > 0);
+  const preCards = preList.length
+    ? await db.product.findMany({ where: { sku: { in: preList.map((x) => x[0]) }, deletedAt: null }, select: { id: true, sku: true, baseProductId: true } })
+    : [];
+  const prePrice: Record<number, string> = {};
+  for (const [sku, price] of preList) {
+    const c = preCards.find((x) => x.sku === sku);
+    if (c) prePrice[c.baseProductId ?? c.id] = price;
+  }
+  const preIds = Object.keys(prePrice).map(Number);
   const { salesByBase } = await import("@/lib/demand");
   const [products, cats, sales] = await Promise.all([
     db.product.findMany({
-      where: { deletedAt: null, baseProductId: null, ...(q ? searchWords(q) : {}), ...(sp.cat ? { categoryName: sp.cat } : {}) },
+      where: preIds.length
+        ? { id: { in: preIds } }
+        : { deletedAt: null, baseProductId: null, ...(q ? searchWords(q) : {}), ...(sp.cat ? { categoryName: sp.cat } : {}) },
       select: { id: true, name: true, nameTranslate: true, sku: true, images: true, price: true, cost: true, categoryName: true, stocks: { select: { qty: true } } },
       orderBy: { name: "asc" },
     }),
@@ -113,7 +129,13 @@ export default async function RepricingPage({ searchParams }: { searchParams: SP
           <b>+{Math.round(extraPerMonth).toLocaleString("uk-UA")} грн</b> прибутку на місяць. Ціни міняються лише після «Зберегти».
         </p>
       )}
-      <RepricingTable key={qs(page)} rows={shown} showSuggest={up} />
+      {preIds.length > 0 && (
+        <p className="panel small" style={{ marginTop: 0 }}>
+          <b>Запропоновані ціни ({preIds.length})</b> вже вписані в поле «Нова ціна». Перегляньте маржу, виправте що потрібно й натисніть «Зберегти» — до цього ціни не змінюються.{" "}
+          <Link href="/products/repricing">Показати всі товари</Link>
+        </p>
+      )}
+      <RepricingTable key={qs(page) + (sp.pre ?? "")} rows={shown} showSuggest={up} initial={prePrice} />
       {pages > 1 && (
         <div className="toolbar">
           {page > 1 && (

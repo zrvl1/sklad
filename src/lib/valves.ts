@@ -1,8 +1,8 @@
 /**
  * Клапани двигуна (комплект впускний + випускний): розміри з назви постачальника, назви UA/RU,
  * опис у форматі карток і ключові запити.
- *   Клапани 157FMI CB-125, к-т 2 шт: впуск Ø24 d5,5 L72, випуск Ø21 d5,5 L72 мм, YBX
- * Ø — діаметр тарілки, d — діаметр стрижня, L — довжина. Розміри не вигадуємо: лише з назви або з замірів.
+ *   Клапани 157FMI CB-125, к-т 2 шт: впуск 24x5,5x72, випуск 21x5,5x72 мм, YBX
+ * Розміри в назві: тарілка x стрижень x довжина, мм (без символу діаметра — Google його не приймає). Розміри не вигадуємо: лише з замірів.
  */
 import type { ProductParam } from "@/lib/salesdrive";
 import type { Fits } from "@/lib/stdNames";
@@ -102,7 +102,11 @@ export function valveParams(z: ValveSizes): ProductParam[] {
   return out;
 }
 
-const one = (D: string, S: string, L: string) => [D && `Ø${disp(D)}`, S && `d${disp(S)}`, L && `L${disp(L)}`].filter(Boolean).join(" ");
+// «24x5,5x72» (тарілка x стрижень x довжина), а якщо чогось бракує — словами: «тарілка 24, довжина 72»
+const one = (D: string, S: string, L: string, ru = false) =>
+  D && S && L
+    ? `${disp(D)}x${disp(S)}x${disp(L)}`
+    : [D && `${ru ? "тарелка" : "тарілка"} ${disp(D)}`, S && `${ru ? "стержень" : "стрижень"} ${disp(S)}`, L && `${ru ? "длина" : "довжина"} ${disp(L)}`].filter(Boolean).join(", ");
 
 export type ValveText = { ok: boolean; why?: string; nameUa: string; nameRu: string; descUa: string; descRu: string; kwUa: string; kwRu: string };
 
@@ -115,17 +119,19 @@ export function buildValve(z: ValveSizes, fits?: Fits | null): ValveText {
   const qty = z.qty || "2";
   const kit = z.plus ? `к-т ${qty} шт + к-т на клапани` : `к-т ${qty} шт`;
   const kitRu = z.plus ? `к-т ${qty} шт + к-т на клапаны` : `к-т ${qty} шт`;
-  const inS = one(z.inD, z.inS, z.inL);
-  const exS = one(z.exD, z.exS, z.exL);
+  const inUa = one(z.inD, z.inS, z.inL);
+  const exUa = one(z.exD, z.exS, z.exL);
+  const inRu = one(z.inD, z.inS, z.inL, true);
+  const exRu = one(z.exD, z.exS, z.exL, true);
   const who = [z.engine, z.models].filter(Boolean).join(" ");
-  const mk = (word: string, kk: string, a: string, b: string, withModels: boolean) =>
+  const mk = (word: string, kk: string, a: string, inS: string, b: string, exS: string, withModels: boolean) =>
     `${word} ${withModels ? who : z.engine || z.models}, ${kk}: ${a} ${inS}, ${b} ${exS} мм${z.brand ? `, ${z.brand}` : ""}`.replace(/\s{2,}/g, " ");
-  let nameUa = mk("Клапани", kit, "впуск", "випуск", true);
-  let nameRu = mk("Клапаны", kitRu, "впуск", "выпуск", true);
+  let nameUa = mk("Клапани", kit, "впуск", inUa, "випуск", exUa, true);
+  let nameRu = mk("Клапаны", kitRu, "впуск", inRu, "выпуск", exRu, true);
   // ≤110 символів: спершу прибираємо моделі (лишається двигун)
   if (nameUa.length > 110 || nameRu.length > 110) {
-    nameUa = mk("Клапани", kit, "впуск", "випуск", false);
-    nameRu = mk("Клапаны", kitRu, "впуск", "выпуск", false);
+    nameUa = mk("Клапани", kit, "впуск", inUa, "випуск", exUa, false);
+    nameRu = mk("Клапаны", kitRu, "впуск", inRu, "выпуск", exRu, false);
   }
 
   const row = (a: string, v: string, u = " мм") => (v ? `<tr><td>${a}</td><td>${disp(v)}${u}</td></tr>` : "");
@@ -133,15 +139,15 @@ export function buildValve(z: ValveSizes, fits?: Fits | null): ValveText {
     z.engine && `<tr><td>Двигун</td><td>${z.engine}</td></tr>`,
     `<tr><td>Кількість у комплекті</td><td>${qty} шт (впускний + випускний)</td></tr>`,
     z.brand && `<tr><td>Бренд</td><td>${z.brand}</td></tr>`,
-    row("Впускний: діаметр тарілки (Ø)", z.inD), row("Впускний: діаметр стрижня (d)", z.inS), row("Впускний: довжина (L)", z.inL),
-    row("Випускний: діаметр тарілки (Ø)", z.exD), row("Випускний: діаметр стрижня (d)", z.exS), row("Випускний: довжина (L)", z.exL),
+    row("Впускний: діаметр тарілки (D)", z.inD), row("Впускний: діаметр стрижня (d)", z.inS), row("Впускний: довжина (L)", z.inL),
+    row("Випускний: діаметр тарілки (D)", z.exD), row("Випускний: діаметр стрижня (d)", z.exS), row("Випускний: довжина (L)", z.exL),
   ].filter(Boolean).join("\n");
   const tRu = [
     z.engine && `<tr><td>Двигатель</td><td>${z.engine}</td></tr>`,
     `<tr><td>Количество в комплекте</td><td>${qty} шт (впускной + выпускной)</td></tr>`,
     z.brand && `<tr><td>Бренд</td><td>${z.brand}</td></tr>`,
-    row("Впускной: диаметр тарелки (Ø)", z.inD), row("Впускной: диаметр стержня (d)", z.inS), row("Впускной: длина (L)", z.inL),
-    row("Выпускной: диаметр тарелки (Ø)", z.exD), row("Выпускной: диаметр стержня (d)", z.exS), row("Выпускной: длина (L)", z.exL),
+    row("Впускной: диаметр тарелки (D)", z.inD), row("Впускной: диаметр стержня (d)", z.inS), row("Впускной: длина (L)", z.inL),
+    row("Выпускной: диаметр тарелки (D)", z.exD), row("Выпускной: диаметр стержня (d)", z.exS), row("Выпускной: длина (L)", z.exL),
   ].filter(Boolean).join("\n");
 
   const hasFits = Boolean(fits && (fits.models.length || fits.engines.length));
@@ -157,13 +163,13 @@ export function buildValve(z: ValveSizes, fits?: Fits | null): ValveText {
     `<p>Комплект клапанів${z.engine ? ` для двигуна ${z.engine}` : ""}${z.models ? ` (${z.models})` : ""}: впускний і випускний, ${qty} шт.${z.plus ? " У комплекті також деталі на клапани, як на фото." : ""}</p>\n` +
     `<h3>Характеристики</h3>\n<table>\n${tUa}\n</table>\n` +
     (fUa.length ? `<h3>Підходить до</h3>\n${ul(fUa)}` : "") +
-    `<p><b>Як підібрати:</b> заміряйте старий клапан штангенциркулем: діаметр тарілки (Ø), діаметр стрижня (d) і повну довжину (L). Впускний клапан має більшу тарілку, ніж випускний. Не впевнені — напишіть модель мотоцикла або код двигуна (вибитий на картері), підберемо.</p>\n` +
+    `<p><b>Як підібрати:</b> заміряйте старий клапан штангенциркулем: діаметр тарілки (D), діаметр стрижня (d) і повну довжину (L). Впускний клапан має більшу тарілку, ніж випускний. Не впевнені — напишіть модель мотоцикла або код двигуна (вибитий на картері), підберемо. У назві розміри вказано так: тарілка x стрижень x довжина, мм.</p>\n` +
     `<p>Після заміни клапани притирають до сідел і виставляють теплові зазори за інструкцією до двигуна.</p>`;
   const descRu =
     `<p>Комплект клапанов${z.engine ? ` для двигателя ${z.engine}` : ""}${z.models ? ` (${z.models})` : ""}: впускной и выпускной, ${qty} шт.${z.plus ? " В комплекте также детали на клапаны, как на фото." : ""}</p>\n` +
     `<h3>Характеристики</h3>\n<table>\n${tRu}\n</table>\n` +
     (fRu.length ? `<h3>Подходит к</h3>\n${ul(fRu)}` : "") +
-    `<p><b>Как подобрать:</b> замерьте старый клапан штангенциркулем: диаметр тарелки (Ø), диаметр стержня (d) и полную длину (L). Впускной клапан имеет большую тарелку, чем выпускной. Не уверены — напишите модель мотоцикла или код двигателя (выбит на картере), подберём.</p>\n` +
+    `<p><b>Как подобрать:</b> замерьте старый клапан штангенциркулем: диаметр тарелки (D), диаметр стержня (d) и полную длину (L). Впускной клапан имеет большую тарелку, чем выпускной. Не уверены — напишите модель мотоцикла или код двигателя (выбит на картере), подберём. В названии размеры указаны так: тарелка x стержень x длина, мм.</p>\n` +
     `<p>После замены клапаны притирают к сёдлам и выставляют тепловые зазоры по инструкции к двигателю.</p>`;
 
   const engs = z.engine.split("/").filter(Boolean);

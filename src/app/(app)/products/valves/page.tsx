@@ -3,11 +3,9 @@ import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { parseParams } from "@/lib/salesdrive";
 import { productPartType } from "@/lib/partParams";
-import { allCategories } from "@/lib/categories";
 import { verifiedFits } from "@/lib/fitsText";
 import { VALVE_TYPE, buildValve, parseValveName, sizesFromParams } from "@/lib/valves";
-import { ValveRow } from "./ValveRow";
-import { applyValveTexts, createValveDrafts } from "./actions";
+import { applyValveTexts } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -15,34 +13,16 @@ type SP = Promise<Record<string, string | undefined>>;
 
 const disp = (v: string) => v.replace(".", ",");
 
-// Клапани на мотоцикли: чернетки з фіду (розміри впуску й випуску окремо) + назви/описи для тих, що вже в базі
+// Клапани: розміри впуску й випуску окремо (у картці товару) → назви, описи, ключові й характеристики для фільтрів
 export default async function ValvesPage({ searchParams }: { searchParams: SP }) {
   await requirePerm("products.edit");
   const sp = await searchParams;
-  const scope = sp.scope === "all" ? "all" : "moto"; // moto — лише мототехніка; all — і мотоблоки/трактори
-  const linked = new Set((await db.productCode.findMany({ where: { type: "supplier" }, select: { code: true } })).map((c) => c.code));
-  const items = (
-    await db.supplierItem.findMany({
-      where: { name: { startsWith: "Клапан", mode: "insensitive" }, ...(scope === "moto" ? { category: { contains: "мото", mode: "insensitive" } } : {}) },
-      include: { supplier: { select: { name: true } } },
-      orderBy: [{ available: "desc" }, { name: "asc" }],
-    })
-  ).filter((i) => !linked.has(i.code) && !(i.article && linked.has(i.article)) && /^клапан(и|а|ы)?(?![\p{L}])/iu.test(i.name) && !/пелюстк|пелюстков|мотопомп|помп|зворотн|перепускн|редукц|сапун|вакуум/i.test(i.name) && !/мотоблок|трактор|генератор/i.test(scope === "moto" ? i.category ?? "" : ""));
-
-  const cats = await allCategories();
   const all = await db.product.findMany({
     where: { deletedAt: null },
     select: { id: true, baseProductId: true, name: true, nameTranslate: true, partType: true, params: true, manufacturer: true, sku: true, draft: true, categoryName: true, price: true, images: true },
     orderBy: { name: "asc" },
   });
   const mine = all.filter((p) => productPartType(p) === VALVE_TYPE);
-  // категорія за замовчуванням — та, де вже лежать клапани на мото
-  const catCount = new Map<string, number>();
-  for (const p of mine) {
-    const path = cats.find((c) => c.name === p.categoryName)?.path ?? "";
-    if (path && (scope === "all" || !/мотоблок|трактор|генератор/i.test(path))) catCount.set(path, (catCount.get(path) ?? 0) + 1);
-  }
-  const defCat = [...catCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
   const fits = await verifiedFits(mine);
 
   return (
@@ -50,8 +30,8 @@ export default async function ValvesPage({ searchParams }: { searchParams: SP })
       <div className="toolbar">
         <h1 style={{ margin: 0 }}>Клапани: розміри, назви, описи</h1>
         <span className="spacer" />
-        <Link className="btn sm" href={`/products/valves?scope=${scope === "moto" ? "all" : "moto"}`}>
-          {scope === "moto" ? "Показати і мотоблоки/трактори" : "Лише мото"}
+        <Link className="btn sm primary" href="/products/new">
+          + Новий товар
         </Link>
         <Link className="btn sm" href="/products/drafts">
           Чернетки
@@ -60,87 +40,20 @@ export default async function ValvesPage({ searchParams }: { searchParams: SP })
       {sp.msg && <div className="msg ok">{sp.msg}</div>}
       {sp.warn && <div className="msg warn">{sp.warn}</div>}
       {sp.err && <div className="msg err">{sp.err}</div>}
-      <details className="panel small" style={{ marginBottom: 10 }}>
-        <summary>
-          <b>Як міряти і як відрізнити впускний від випускного</b>
-        </summary>
-        <ul>
-          <li>
-            <b>Впускний — тарілка більша</b> (головна ознака). Випускний темніший від нагару, стоїть з боку глушника; впускний — з боку карбюратора. Іноді на тарілці вибито IN / EX.
-          </li>
-          <li>
-            <b>Ø тарілки</b> — найширше місце головки клапана; <b>Ø стрижня</b> — посередині стрижня; <b>L</b> — повна довжина від торця стрижня до низу тарілки. Міряйте
-            штангенциркулем, з точністю до 0,1 мм.
-          </li>
-          <li>
-            У назві: <b>Ø</b> — тарілка, <b>d</b> — стрижень, <b>L</b> — довжина. Наприклад: «впуск Ø24 d5,5 L72». Порожні поля просто не пишуться — розміри не вигадуємо.
-          </li>
-        </ul>
-      </details>
+      <div className="panel small" style={{ marginBottom: 10 }}>
+        <b>Як додати клапани:</b>
+        <ol style={{ margin: "6px 0 0 18px" }}>
+          <li>«+ Новий товар» — назва починається зі слова «Клапани…» (як вам зручно, далі виправимо), ціну й фото можна потім.</li>
+          <li>У картці товару, блок «Розміри й сумісність» (тип «Клапани»): двигун і для впускного й випускного окремо — довжина, діаметр тарілки, діаметр стрижня, кількість у комплекті.</li>
+          <li>Тут — відмітити товар і «Оновити вибрані»: назва UA/RU, опис і ключові складуться за розмірами, на сайт підуть і характеристики для фільтрів.</li>
+        </ol>
+        <p style={{ margin: "6px 0 0" }}>
+          <b>Впускний — тарілка більша</b>; випускний темніший від нагару, стоїть з боку глушника. Міряйте штангенциркулем до 0,1 мм: тарілку — у найширшому місці, стрижень — посередині,
+          довжину — від торця стрижня до низу тарілки. У назві розміри пишуться як «тарілка x стрижень x довжина», без символу діаметра.
+        </p>
+      </div>
 
-      <h2>З фіду постачальника — ще не в базі ({items.length})</h2>
-      <p className="small muted">
-        Розміри, які є в назві постачальника, вже підставлено. Решту доміряйте й впишіть. Відмітьте рядки → «Створити чернетки». Чернетка не йде в SalesDrive і на сайт: далі
-        фото, ціна, прихід → «Опублікувати» в картці.
-      </p>
-      <form action={createValveDrafts}>
-        <label className="small">
-          Категорія для нових карток:{" "}
-          <input name="category" list="valve-cats" defaultValue={defCat} style={{ width: 380 }} placeholder="Почніть вводити: Мото › Двигун › Клапани" />
-          <datalist id="valve-cats">
-            {cats.map((c) => (
-              <option key={c.id} value={c.path} />
-            ))}
-          </datalist>
-        </label>
-        <div style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                <th></th>
-                <th>Постачальник</th>
-                <th>Двигун</th>
-                <th>Моделі</th>
-                <th title="Діаметр тарілки впускного, мм">Ø тар. впуск</th>
-                <th title="Діаметр стрижня впускного, мм">Ø стр. впуск</th>
-                <th title="Довжина впускного, мм">L впуск</th>
-                <th title="Діаметр тарілки випускного, мм">Ø тар. випуск</th>
-                <th title="Діаметр стрижня випускного, мм">Ø стр. випуск</th>
-                <th title="Довжина випускного, мм">L випуск</th>
-                <th>шт</th>
-                <th>Назва (UA / RU)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((i) => (
-                <ValveRow
-                  key={i.id}
-                  id={i.id}
-                  ckey={`${i.supplierId}:${i.code}`}
-                  supplierName={i.name}
-                  article={i.article ?? i.code}
-                  price={`${i.price} ${i.currency}`}
-                  available={i.available}
-                  init={parseValveName(i.name)}
-                />
-              ))}
-              {!items.length && (
-                <tr>
-                  <td colSpan={12} className="muted">
-                    Усі клапани з фіду вже в базі.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="toolbar" style={{ marginTop: 8 }}>
-          <button className="btn primary">Створити чернетки з відмічених</button>
-          <span className="small muted">Галочка активна, коли є двигун або модель і обидва діаметри тарілок.</span>
-        </div>
-      </form>
-
-      <h2 style={{ marginTop: 24 }}>Уже в базі ({mine.length})</h2>
+      <h2>Клапани в базі ({mine.length})</h2>
       <p className="small muted">
         Розміри редагуються в картці товару (блок «Розміри й сумісність», тип «Клапани»). Тут — оновити назву, опис і ключові за розмірами та відправити на сайт (опубліковані:
         SalesDrive + Хорошоп з характеристиками для фільтрів).
@@ -177,10 +90,10 @@ export default async function ValvesPage({ searchParams }: { searchParams: SP })
                   <td className="small">
                     {z.engine && <div>Двигун {z.engine}</div>}
                     <div>
-                      впуск {[z.inD && `Ø${disp(z.inD)}`, z.inS && `d${disp(z.inS)}`, z.inL && `L${disp(z.inL)}`].filter(Boolean).join(" ") || "—"}
+                      впуск {[z.inD && `тарілка ${disp(z.inD)}`, z.inS && `стрижень ${disp(z.inS)}`, z.inL && `довжина ${disp(z.inL)}`].filter(Boolean).join(", ") || "—"}
                     </div>
                     <div>
-                      випуск {[z.exD && `Ø${disp(z.exD)}`, z.exS && `d${disp(z.exS)}`, z.exL && `L${disp(z.exL)}`].filter(Boolean).join(" ") || "—"}
+                      випуск {[z.exD && `тарілка ${disp(z.exD)}`, z.exS && `стрижень ${disp(z.exS)}`, z.exL && `довжина ${disp(z.exL)}`].filter(Boolean).join(", ") || "—"}
                     </div>
                   </td>
                   <td>
