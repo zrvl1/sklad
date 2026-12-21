@@ -79,7 +79,7 @@ export function rebuildFits(html: string | null, lang: Lang, fits: Fit[]): { htm
     const brand = brands.find((b) => norm(raw).startsWith(b + " "));
     for (const part of raw.split(/,(?![^(]*\))/)) {
       const note = (/\([^)]*\)/.exec(part) ?? [""])[0];
-      let key = norm(part);
+      let key = norm(part.replace(/^\s*двигун[иі]?\s+|^\s*двигател[ья]\s+/i, ""));
       if (!key) continue;
       if (brand && key.startsWith(brand + " ")) key = key.slice(brand.length + 1);
       old.push({ text: part.trim(), key, note });
@@ -87,8 +87,13 @@ export function rebuildFits(html: string | null, lang: Lang, fits: Fit[]): { htm
   }
   const notes = new Map(old.filter((o) => o.note).map((o) => [o.key, o.note]));
   const next = listHtml(lang, fits, notes);
-  const newText = " " + norm(next) + " ";
-  const lost = old.filter((o) => !newText.includes(" " + o.key + " ")).map((o) => o.text);
+  // модель вважаємо на місці, якщо всі її слова є в одній моделі з ✓ (порядок неважливий: «Lite R 300» = «300 Lite R»)
+  const newSets = fits.map((f) => new Set(norm(`${f.brand} ${f.model}`).split(" ")));
+  const found = (key: string) => {
+    const w = key.split(" ").filter((x) => !brands.includes(x));
+    return newSets.some((set) => w.every((x) => set.has(x)));
+  };
+  const lost = old.filter((o) => !found(o.key)).map((o) => o.text);
   if (lost.length) return { html: null, lost };
   if (m[0] === next) return { html: null, lost: [] };
   return { html: html.replace(m[0], next), lost: [] };
