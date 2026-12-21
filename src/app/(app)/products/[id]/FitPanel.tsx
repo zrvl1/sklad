@@ -116,19 +116,36 @@ export default function FitPanel(props: {
         {!fields.length && <p className="small muted">Для цього типу ще немає полів розмірів — можна лише вказати моделі.</p>}
 
         <h3 style={{ marginBottom: 4 }}>Підходить до</h3>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          <span style={{ background: "#e3f5e6", border: "1px solid #7cc48a", padding: "0 6px", borderRadius: 4 }}>✓ перевірено</span> — іде на сайт і в опис ·{" "}
+          <span style={{ background: "#fff4cc", border: "1px solid #e0b84a", padding: "0 6px", borderRadius: 4 }}>? не перевірено</span> — лише в «Складі». Натисніть на позначку, щоб змінити.
+        </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
           {sorted.map((f) => {
             const v = byId.get(f.id);
             return (
-              <span key={f.id} className="badge" style={{ display: "inline-flex", gap: 6, alignItems: "center", padding: "4px 8px" }}>
+              <span
+                key={f.id}
+                className="badge"
+                style={{
+                  display: "inline-flex",
+                  gap: 6,
+                  alignItems: "center",
+                  padding: "4px 8px",
+                  background: f.verified ? "#e3f5e6" : "#fff4cc",
+                  border: `1px solid ${f.verified ? "#7cc48a" : "#e0b84a"}`,
+                  color: "#222",
+                }}
+              >
                 <input type="hidden" name="fit" value={`${f.id}|${f.verified ? 1 : 0}`} />
                 <button
                   type="button"
                   className="btn sm"
-                  title={f.verified ? "Перевірено (виміряли або підтвердили). Натисніть — зробити «імовірно»" : "Імовірно (з назви, копії чи за розмірами). Натисніть — «перевірено»"}
+                  style={{ background: f.verified ? "#2e9e4f" : "#d9a400", color: "#fff", borderColor: "transparent", fontWeight: 600 }}
+                  title={f.verified ? "Перевірено: модель іде на сайт (фільтр «Модель», сторінки моделей, опис). Натисніть — зробити «не перевірено»" : "Не перевірено: модель НЕ йде на сайт. Натисніть — позначити «перевірено»"}
                   onClick={() => setFits(fits.map((x) => (x.id === f.id ? { ...x, verified: !x.verified } : x)))}
                 >
-                  {f.verified ? "✓" : "≈"}
+                  {f.verified ? "✓ перевірено" : "? не перевірено"}
                 </button>
                 {v ? v.label : `#${f.id}`}
                 <button type="button" className="btn sm" title="Прибрати" onClick={() => setFits(fits.filter((x) => x.id !== f.id))}>
@@ -205,7 +222,7 @@ export default function FitPanel(props: {
         <input type="hidden" name="id" value={props.productId} />
         Скопіювати моделі з товару: <input name="from" placeholder="артикул або ID" style={{ width: 140 }} />
         <button className="btn sm">Скопіювати</button>
-        <span className="muted">— для однакової деталі іншого бренду; позначаться «≈».</span>
+        <span className="muted">— для однакової деталі іншого бренду; позначаться «не перевірено».</span>
       </form>
     </div>
   );
