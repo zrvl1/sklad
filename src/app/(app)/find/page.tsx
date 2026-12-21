@@ -166,7 +166,7 @@ export default async function FindPage({ searchParams }: { searchParams: SP }) {
       {cmp.length > 0 && (
         <div className="fcmp">
           <b>Порівняння: {cmp.length}</b>
-          <Link className="btn sm primary" href={`/find?cmpview=${cmp.join(",")}&back=${encodeURIComponent(href({}))}`}>
+          <Link className="btn sm primary" href={`/find/compare?ids=${cmp.join(",")}&back=${encodeURIComponent(href({}))}`}>
             Відкрити
           </Link>
           <Link className="small" href={href({ cmp: undefined })}>
