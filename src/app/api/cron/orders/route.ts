@@ -39,7 +39,8 @@ export async function GET(req: Request) {
   try {
     if (kyiv.getHours() >= 8 && kyiv.getHours() < 21 && minute < 10) {
       const { retryPendingHsChars } = await import("@/lib/hsChars");
-      hsChars = await retryPendingHsChars();
+      const { retryRenamedToHoroshop } = await import("@/lib/hsTexts");
+      hsChars = { chars: await retryPendingHsChars(), names: await retryRenamedToHoroshop() };
     }
   } catch (e) {
     hsChars = { error: e instanceof Error ? e.message : String(e) };
