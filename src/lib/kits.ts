@@ -186,3 +186,39 @@ export async function setKitStocks(tx: Tx, baseId: number, warehouseId: number, 
     });
   }
 }
+
+/**
+ * Змінили ціну на картці (не основному товарі) → основний отримує ціну картки ÷ кількість у картці,
+ * далі ця ціна розходиться на всі картки групи. Так ціна однакова, на яку б картку не зайшли.
+ * Повертає текст помилки SalesDrive або null.
+ */
+export async function syncCardPriceToGroup(cardId: number) {
+  const card = await db.product.findUnique({ where: { id: cardId }, select: { id: true, baseProductId: true, price: true, priceCurrency: true, kitQty: true } });
+  if (!card?.baseProductId || !(card.price > 0)) return null;
+  const base = await db.product.findUnique({ where: { id: card.baseProductId } });
+  if (!base) return null;
+  const price = Math.round((card.price / (card.kitQty || 1)) * 100) / 100;
+  let err: string | null = null;
+  if (base.price !== price) {
+    const upd = await db.product.update({ where: { id: base.id }, data: { price, priceCurrency: card.priceCurrency, priceLocked: true } });
+    const { isSalesDriveConfigured, productToSd, sdUpdateProducts } = await import("./salesdrive");
+    if (upd.sdId && isSalesDriveConfigured()) {
+      try {
+        await sdUpdateProducts([productToSd(upd, null, { withPrice: true })]);
+      } catch (e) {
+        err = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+  const kitErr = await propagatePriceToKits([base.id]);
+  return [err, kitErr].filter(Boolean).join("; ") || null;
+}
+
+/** Усі картки тієї ж групи (основний + картки), крім самого товару. Лише з кількістю 1 — комплекти ×2/×4 мають свої фото. */
+export async function photoSiblings(productId: number) {
+  const p = await db.product.findUnique({ where: { id: productId }, select: { id: true, baseProductId: true, kitQty: true } });
+  if (!p || (p.baseProductId && (p.kitQty || 1) !== 1)) return [];
+  const baseId = p.baseProductId ?? p.id;
+  const group = await db.product.findMany({ where: { deletedAt: null, OR: [{ id: baseId }, { baseProductId: baseId }] } });
+  return group.filter((g) => g.id !== productId && (g.id === baseId || (g.kitQty || 1) === 1));
+}

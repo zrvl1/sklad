@@ -11,6 +11,19 @@ import { robustGet } from "@/lib/robustFetch";
 import { hsSetImages, isHoroshopConfigured } from "@/lib/horoshop";
 
 async function saveAndPush(productId: number, urls: string[]) {
+  const own = await saveAndPushOne(productId, urls);
+  // ті самі фото — на всі картки цього товару (основний і картки під інші моделі), на яку б картку не зайшли
+  const { photoSiblings } = await import("@/lib/kits");
+  const errs: string[] = [];
+  for (const s of await photoSiblings(productId)) {
+    if (s.images === JSON.stringify(urls)) continue;
+    const e = await saveAndPushOne(s.id, urls);
+    if (e) errs.push(`${s.sku ?? s.id}: ${e}`);
+  }
+  return [own, ...errs].filter(Boolean).join(" · ") || null;
+}
+
+async function saveAndPushOne(productId: number, urls: string[]) {
   const p = await db.product.update({ where: { id: productId }, data: { images: JSON.stringify(urls) } });
   if (!p.sdId || !isSalesDriveConfigured()) return null;
   await warmImages(urls);
@@ -76,7 +89,7 @@ export async function setPhotos(productId: number, urls: string[]) {
   // фото, прибрані з товару і збережені в додатку, — видаляємо з бази
   const removed = [...allowed].filter((u) => !next.includes(u));
   const ids = removed.map((u) => /\/img\/([a-z0-9]+)$/i.exec(u)?.[1]).filter((x): x is string => Boolean(x));
-  if (ids.length) await db.productImage.deleteMany({ where: { id: { in: ids }, productId } });
+  if (ids.length) await db.productImage.deleteMany({ where: { id: { in: ids } } }); // фото прибрано з усієї групи карток
   await logAction(user.id, "photos-set", "product", productId, { count: next.length });
   revalidatePath(`/products/${productId}`);
   revalidatePath("/products");

@@ -276,6 +276,12 @@ export async function saveProduct(formData: FormData) {
     const hsErr = await pushTextsToHoroshop([productId], { name: !!opts.withName, description: !!opts.withDetails });
     if (hsErr) warn = [warn, `Хорошоп: ${hsErr}`].filter(Boolean).join("; ");
   }
+  // ціну змінили на картці → основний товар і всі інші картки групи отримують ту саму ціну
+  if (id && opts.withPrice && saved.baseProductId) {
+    const { syncCardPriceToGroup } = await import("@/lib/kits");
+    const e = await syncCardPriceToGroup(productId);
+    if (e) warn = [warn, `Ціни інших карток не оновлено в SalesDrive: ${e}`].filter(Boolean).join("; ");
+  }
   // ціна основного товару → на всі його картки-комплекти (якщо не зняли галочку)
   if (formData.get("applyKits")) {
     const { propagatePriceToKits } = await import("@/lib/kits");
