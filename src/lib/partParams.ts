@@ -236,6 +236,12 @@ PART_TEMPLATES["Блоки керування"] = [
   { name: "Діаметр керма, мм", short: "Кермо", kind: "select", options: ["22", "25.4"], key: true },
 ];
 
+PART_TEMPLATES["Датчик спідометра"] = [
+  { name: "Різьба датчика", short: "Різьба", kind: "select", options: ["M8", "M10", "M12"], key: true },
+  { name: "Довжина кабелю, см", short: "Кабель, см", kind: "num", tol: 3, key: true },
+  { name: "Кількість проводів", short: "Проводів", kind: "num", key: true },
+];
+
 export const TEMPLATE_TYPES = Object.keys(PART_TEMPLATES);
 
 /** Тип запчастини товару: заданий вручну або з назви */
