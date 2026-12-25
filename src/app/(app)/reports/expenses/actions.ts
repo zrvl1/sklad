@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { requirePerm } from "@/lib/auth";
 import { logAction, num, str } from "@/lib/util";
+import { MONEY_CATEGORIES } from "@/lib/finance-consts";
 
 const back = (q: string) => {
   revalidatePath("/reports/expenses");
@@ -20,7 +21,9 @@ export async function addExpense(formData: FormData) {
   const date = str(formData.get("date"));
   if (!category || !date || !(amount > 0) || amount > 100_000_000) back(`err=${encodeURIComponent("Вкажіть дату, статтю і суму більше 0")}`);
   const k = String(formData.get("kind") ?? "expense");
-  const kind = ["expense", "owner", "invest", "income", "transfer"].includes(k) ? k : "expense";
+  let kind = ["expense", "owner", "invest", "income", "transfer"].includes(k) ? k : "expense";
+  // особиста стаття, випадково записана як «Витрата бізнесу», — це вивід собі, не витрата (інакше занижує чистий прибуток)
+  if (kind === "expense" && (MONEY_CATEGORIES.owner as string[]).includes(category ?? "")) kind = "owner";
   const e = await db.expense.create({
     data: {
       kind,
