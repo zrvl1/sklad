@@ -140,7 +140,7 @@ export async function buildInsights(): Promise<Insight[]> {
   const mFrom = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const mTo = new Date(now.getFullYear(), now.getMonth(), 1);
   const [spend, mOrders] = await Promise.all([
-    db.expense.findMany({ where: { kind: "expense", date: { gte: mFrom, lt: mTo }, category: { contains: "Реклама" } }, select: { category: true, amount: true } }),
+    db.expense.findMany({ where: { kind: "expense", date: { gte: mFrom, lt: mTo }, category: { contains: "Реклама", not: "Реклама: Prom ProSale" } }, select: { category: true, amount: true } }),
     db.sdOrder.findMany({
       where: { orderTime: { gte: mFrom, lt: mTo } },
       select: { amount: true, costAmount: true, commission: true, utmCampaign: true, statusId: true },

@@ -116,7 +116,10 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
                 </tr>
               )}
               <tr>
-                <td>− Витрати бізнесу</td>
+                <td>
+                  − Витрати бізнесу
+                  {s.prosale > 0 && <div className="small muted">без поповнень Prom {money(s.prosale)}: комісія Prom уже віднята вище по кожному замовленню</div>}
+                </td>
                 <td className="num">{money(s.expense)}</td>
               </tr>
               <tr>
@@ -172,10 +175,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
                 </td>
                 <td className="num">{money(s.purchases)}</td>
               </tr>
-              {s.commission > 0 && (
+              {s.cashProm > 0 && (
                 <tr>
-                  <td>− Комісія Prom</td>
-                  <td className="num">{money(s.commission)}</td>
+                  <td>
+                    − {s.prosale > 0 ? "Prom: поповнення балансу (з нього списується комісія)" : "Комісія Prom"}
+                  </td>
+                  <td className="num">{money(s.cashProm)}</td>
                 </tr>
               )}
               <tr>

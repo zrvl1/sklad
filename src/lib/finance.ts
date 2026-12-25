@@ -13,6 +13,8 @@ export async function saleStatusFilter() {
 }
 
 /** Підсумки місяця: прибуток і рух грошей */
+export const PROSALE_TOPUP = "Реклама: Prom ProSale";
+
 export async function monthSummary(from: Date, to: Date) {
   const statusFilter = await saleStatusFilter();
   const [orders, receipts, money] = await Promise.all([
@@ -33,7 +35,13 @@ export async function monthSummary(from: Date, to: Date) {
   const commission = orders._sum.commission ?? 0;
   // рахуємо самі: виручка − собівартість − комісія Prom (прибуток SalesDrive уже містить мінус комісію — не віднімати двічі)
   const gross = revenue - cogs - commission;
-  const net = gross + k("income") - k("expense");
+  // Поповнення балансу Prom (стаття «Реклама: Prom ProSale») — це передоплата, з якої Prom списує ту саму комісію за замовлення.
+  // Комісія вже віднята по кожному проданому замовленню, тож поповнення в прибутку не віднімаємо (інакше двічі).
+  const prosale = money.length
+    ? ((await db.expense.aggregate({ where: { kind: "expense", category: PROSALE_TOPUP, date: { gte: from, lt: to } }, _sum: { amount: true } }))._sum.amount ?? 0)
+    : 0;
+  const expense = k("expense") - prosale;
+  const net = gross + k("income") - expense;
   // гроші за товар: приходи, оплачені при отриманні (без «оплачено раніше» і без боргу постачальнику),
   // плюс реальні оплати постачальникам з боргом (у гривнях, як купили валюту/віддали готівку)
   const onCredit = (r: (typeof receipts)[number]) => Boolean(r.supplier?.ledgerFrom && r.date >= r.supplier.ledgerFrom);
@@ -49,7 +57,9 @@ export async function monthSummary(from: Date, to: Date) {
   const supplierPaid = (await db.supplierPayment.aggregate({ where: { date: { gte: from, lt: to } }, _sum: { uah: true } }))._sum.uah ?? 0;
   const purchases = Math.round((paidOnReceipt + supplierPaid + delivery) * 100) / 100;
   const cashIn = revenue + k("income") + k("invest");
-  const cashOut = purchases + commission + k("expense") + k("owner");
+  // у грошах Prom забирає не «комісію», а реальні поповнення балансу; якщо їх не вносили — беремо комісію як оцінку
+  const cashProm = prosale > 0 ? prosale : commission;
+  const cashOut = purchases + cashProm + expense + k("owner");
   return {
     sales: orders._count,
     revenue,
@@ -57,7 +67,9 @@ export async function monthSummary(from: Date, to: Date) {
     commission,
     gross,
     income: k("income"),
-    expense: k("expense"),
+    expense,
+    prosale,
+    cashProm,
     net,
     owner: k("owner"),
     invest: k("invest"),

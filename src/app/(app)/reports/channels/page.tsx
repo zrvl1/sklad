@@ -62,6 +62,8 @@ export default async function ChannelsPage({ searchParams }: { searchParams: SP 
   let unassigned = 0;
   for (const e of spend) {
     const cat = e.category.toLowerCase();
+    // поповнення балансу Prom = передоплата комісії, яка вже віднята в «Прибуток (після комісії)» — не реклама
+    if (cat.includes("prosale")) continue;
     const c = byLen.find((x) => cat.includes(x.campaign.toLowerCase())) ?? (cat.includes("prosale") ? list.find((x) => x.site.toLowerCase() === "prom" && x.campaign.toLowerCase() === "prom") : undefined);
     if (c) c.spend += e.amount;
     else unassigned += e.amount;
@@ -88,7 +90,7 @@ export default async function ChannelsPage({ searchParams }: { searchParams: SP 
       {sp.msg && <div className={`msg ${sp.msg.startsWith("Помилка") ? "err" : "ok"}`}>{sp.msg}</div>}
       <p className="muted small">
         Канал = сайт заявки + UTM-кампанія з SalesDrive. Прибуток — після собівартості й <b>комісії Prom</b>. Рекламу вносьте в «Гроші за місяць» зі
-        статтею, де є назва кампанії: «Реклама: Google Ads — horoshop_pmax», «Реклама: Google Ads — prom_pmax», «Реклама: Prom ProSale».
+        статтею, де є назва кампанії: «Реклама: Google Ads — horoshop_pmax», «Реклама: Google Ads — prom_pmax». Поповнення балансу Prom («Реклама: Prom ProSale») сюди не йдуть: з нього Prom списує комісію за замовлення, а вона вже віднята в прибутку.
       </p>
       {bf && (
         <div className="msg warn small">
