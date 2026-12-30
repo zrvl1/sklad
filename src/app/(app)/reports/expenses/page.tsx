@@ -29,6 +29,13 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
   const [stockStart, stockEndSnap, stockNow] = await Promise.all([stockSnapshot(month), stockSnapshot(next), month === cur ? stockValueNow() : null]);
   const stockEnd = stockNow ?? stockEndSnap;
   const [bal, balNext] = await Promise.all([loadBalances(month), loadBalances(next)]);
+  // Передоплати сервісам (баланси Google Ads, Horoshop/SalesDrive наперед, SMS) — без Prom: поповнення Prom у прибутку не рахуються взагалі.
+  // Витрата місяця = поповнення/оплати за місяць + (передоплачено на 1 число − передоплачено на 1 число наступного)
+  const prepaid = (b: typeof bal) =>
+    b ? b.rows.filter((r) => r.group === "services" && !/^prom/i.test(r.name)).reduce((x, r) => x + r.amount, 0) : null;
+  const pStart = prepaid(bal);
+  const pEnd = prepaid(balNext);
+  const prepaidDelta = pStart !== null && pEnd !== null ? Math.round((pStart - pEnd) * 100) / 100 : null;
   // Відкриті заявки зараз (з синхронізованих SalesDrive): без дати продажу, створені за 45 днів
   const openOrders =
     month === cur
@@ -55,6 +62,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
     db.expense.findMany({ distinct: ["account"], where: { account: { not: null } }, select: { account: true } }),
     inflowsByAccount(from, to, month === cur),
   ]);
+  const net = s.net - (prepaidDelta ?? 0);
   const accounts = accRaw.map((a) => a.account as string);
   const used: Record<string, string[]> = {};
   for (const u of usedRaw) (used[u.kind] ??= []).push(u.category);
@@ -124,10 +132,21 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
               </tr>
               <tr>
                 <td>
+                  {prepaidDelta === null ? "± Передоплати сервісам" : prepaidDelta >= 0 ? "− Витрачено з передоплат сервісам" : "+ Оплачено наперед (витрата наступних місяців)"}
+                  <div className="small muted">
+                    {prepaidDelta === null
+                      ? "Уточниться, коли внесете залишки на 1 число наступного місяця: баланси Google Ads, SMS, оплачене наперед Horoshop / SalesDrive."
+                      : `Баланси Google Ads, SMS, оплачене наперед Horoshop / SalesDrive: на 1 число ${money(pStart!)} → на 1 число наступного ${money(pEnd!)}. Поповнення — це ще не витрата, витрата — те, що реально використано за місяць.`}
+                  </div>
+                </td>
+                <td className="num">{prepaidDelta === null ? "—" : money(Math.abs(prepaidDelta))}</td>
+              </tr>
+              <tr>
+                <td>
                   <b>= Чистий прибуток</b>
                 </td>
                 <td className="num">
-                  <b style={red(s.net)}>{money(s.net)}</b>
+                  <b style={red(net)}>{money(net)}</b>
                 </td>
               </tr>
               <tr>
@@ -136,8 +155,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: SP }) 
               </tr>
               <tr>
                 <td>Лишилось у бізнесі з прибутку</td>
-                <td className="num" style={red(s.net - s.owner)}>
-                  {money(s.net - s.owner)}
+                <td className="num" style={red(net - s.owner)}>
+                  {money(net - s.owner)}
                 </td>
               </tr>
             </tbody>
