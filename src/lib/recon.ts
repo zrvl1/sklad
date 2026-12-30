@@ -9,9 +9,8 @@ import { getSetting, setSetting } from "./util";
  */
 
 export const RECON_ACCOUNTS = [
-  { key: "mono", name: "Моно (рахунок ФОП)", hint: "оплата карткою на Хорошопі (mono оплата)" },
-  { key: "novapay", name: "NovaPay", hint: "післяплати" },
-  { key: "card", name: "Картка (Пром-оплата)", hint: "Пром-оплата; кілька карток — суму разом" },
+  { key: "novapay", name: "NovaPay (рахунок ФОП)", hint: "післяплати, оплати на рахунок; витрати «з рахунку ФОП»" },
+  { key: "card", name: "Картки (Пром-оплата)", hint: "усі картки — однією сумою" },
   { key: "cash", name: "Готівка", hint: "" },
 ] as const;
 export type AccKey = (typeof RECON_ACCOUNTS)[number]["key"];
@@ -24,7 +23,8 @@ export function accOf(name: string | null | undefined): AccKey | null {
   if (/nova ?pay|новапей|нова ?пей|післяплат/.test(s)) return "novapay";
   if (/готів|кас[аи]|cash/.test(s)) return "cash";
   if (/картк|card|пром/.test(s)) return "card";
-  if (/моно|mono|фоп|рахунок/.test(s)) return "mono";
+  // рахунок ФОП = рахунок NovaPay (туди ж приходять післяплати)
+  if (/моно|mono|фоп|рахунок/.test(s)) return "novapay";
   return null;
 }
 
@@ -33,8 +33,8 @@ export function accOfPayMethod(method: string | null | undefined): AccKey | null
   const m = (method ?? "").toLowerCase();
   if (!m) return null;
   if (/наклад|післяплат|при отрим|cod|novapay|нова ?пошт/.test(m)) return "novapay";
-  if (/пром|prom/.test(m)) return "card";
-  if (/mono|моно|plata|карт|онлайн|liqpay|передоплат/.test(m)) return "mono";
+  if (/пром|prom|карт/.test(m)) return "card";
+  if (/mono|моно|plata|онлайн|liqpay|передоплат|безготів|рахун|iban/.test(m)) return "novapay";
   return null;
 }
 

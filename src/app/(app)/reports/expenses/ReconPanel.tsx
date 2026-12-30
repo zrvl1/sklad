@@ -211,9 +211,10 @@ export default async function ReconPanel() {
         {mv && (mv.unassigned || mv.receivedUnknown) ? (
           <p className="small muted">
             {mv.unassigned ? <>Без рахунку (оплати постачальникам, приходи, витрати без рахунку): {money(mv.unassigned)}. </> : null}
-            {mv.receivedUnknown ? <>Продано без способу оплати в SalesDrive: {money(mv.receivedUnknown)} — вкажіть спосіб оплати в заявці.</> : null}
+            {mv.receivedUnknown ? <>Продано без способу оплати в SalesDrive: {money(mv.receivedUnknown)} ({mv.orders.filter((o) => !o.acc).map((o) => `заявка ${o.id} — ${money(o.amount)}${o.payMethod ? ` «${o.payMethod}»` : ""}`).join(", ")}) — вкажіть спосіб оплати в заявці.</> : null}
           </p>
         ) : null}
+        {mv && last && <Breakdown m={mv} title={`Що враховано з останньої звірки (${fmtAt(last.at)}) до зараз — посилки, витрати, перекази`} />}
         <button className="btn primary">{last ? "Звірити" : "Зберегти як стартову точку"}</button>{" "}
         <span className="muted small">
           Перед звіркою «Склад» оновлює статуси заявок із SalesDrive. Рахунок можна не вписувати — тоді для нього лишиться очікувана сума.
