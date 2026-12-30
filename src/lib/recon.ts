@@ -133,10 +133,12 @@ export async function movesBetween(from: Date, to: Date): Promise<Moves> {
     m.unassigned -= p.uah;
     m.lines.push({ when: p.createdAt, text: `Оплата постачальнику ${p.supplier.name}`, acc: null, amount: -p.uah });
   }
+  // доставку від постачальника (коли вона не в собівартості) «Склад» записує окремою витратою — тут її не дублюємо
+  const deliveryInCost = (await getSetting("deliveryMode")) === "cost";
   for (const r of receipts) {
     if (r.paidEarlier) continue;
     const onCredit = Boolean(r.supplier?.ledgerFrom && r.date >= r.supplier.ledgerFrom);
-    const paid = (onCredit ? 0 : r.total) + (r.deliveryCost ?? 0);
+    const paid = (onCredit ? 0 : r.total) + (deliveryInCost ? r.deliveryCost ?? 0 : 0);
     if (!paid) continue;
     m.unassigned -= paid;
     m.lines.push({ when: r.postedAt ?? r.date, text: `Прихід ${r.number}${r.supplier ? " · " + r.supplier.name : ""}`, acc: null, amount: -paid });
