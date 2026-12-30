@@ -68,6 +68,25 @@ export default async function ReconPanel() {
           </div>
         );
       })}
+      {m.lines.some((l) => !l.acc) && (
+        <div style={{ marginTop: 8 }}>
+          <b className="small">Без рахунку (оплати постачальникам, приходи, витрати без рахунку)</b>
+          <table className="small">
+            <tbody>
+              {m.lines
+                .filter((l) => !l.acc)
+                .map((l, i) => (
+                  <tr key={`u${i}`}>
+                    <td colSpan={3}>
+                      {l.text} <span className="muted">· внесено {fmtAt(new Date(l.when).toISOString())}</span>
+                    </td>
+                    <td className="num">{money(l.amount)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {m.orders.some((o) => !o.acc) && (
         <div className="small" style={{ marginTop: 8 }}>
           Без способу оплати: {m.orders.filter((o) => !o.acc).map((o) => `${o.id} (${money(o.amount)})`).join(", ")}
@@ -82,7 +101,7 @@ export default async function ReconPanel() {
       <h2 style={{ marginTop: 0 }}>Звірка зараз</h2>
       <p className="muted small">
         Впишіть, скільки зараз на кожному рахунку. «Склад» порахує, скільки мало б бути від попередньої звірки: + гроші за посилки, які стали «Продаж» (за
-        способом оплати: післяплата, безготівково й mono оплата → NovaPay (рахунок ФОП), Пром-оплата → картки), − витрати й особисте з цього рахунку, ± перекази. Записи враховуються
+        способом оплати: післяплата й безготівково → NovaPay (рахунок ФОП), Пром-оплата й mono оплата → картки), − витрати й особисте з цього рахунку, ± перекази. Записи враховуються
         за часом, коли їх внесли.
       </p>
 

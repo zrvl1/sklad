@@ -33,8 +33,9 @@ export function accOfPayMethod(method: string | null | undefined): AccKey | null
   const m = (method ?? "").toLowerCase();
   if (!m) return null;
   if (/наклад|післяплат|при отрим|cod|novapay|нова ?пошт/.test(m)) return "novapay";
-  if (/пром|prom|карт/.test(m)) return "card";
-  if (/mono|моно|plata|онлайн|liqpay|передоплат|безготів|рахун|iban/.test(m)) return "novapay";
+  // mono оплата приходить на рахунок Моно, звідти її переносять на картку Пром-оплати
+  if (/пром|prom|карт|mono|моно|plata/.test(m)) return "card";
+  if (/онлайн|liqpay|передоплат|безготів|рахун|iban/.test(m)) return "novapay";
   return null;
 }
 
