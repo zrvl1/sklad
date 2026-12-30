@@ -113,8 +113,11 @@ export async function movesBetween(from: Date, to: Date): Promise<Moves> {
     } else m.receivedUnknown += o.amount;
     m.orders.push({ id: o.id, amount: o.amount, payMethod: o.payMethod, acc: k, seenAt: o.saleSeenAt!, saleDate: o.saleDate });
   }
+  // запис, внесений заднім числом (дата раніше за день попередньої звірки), уже «сидить» у тодішньому фактичному залишку
+  const fromDay = new Date(new Date(from).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }) + "T00:00:00+02:00");
   for (const e of money) {
     if (e.category === "Курсова різниця") continue; // це облік, не рух грошей (оплата постачальнику врахована окремо)
+    if (e.date < fromDay) continue;
     const k = accOf(e.account);
     const when = e.createdAt;
     if (e.kind === "transfer") {
